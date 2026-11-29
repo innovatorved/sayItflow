@@ -7,6 +7,15 @@ IDENTITY="${SIGN_IDENTITY:?Set SIGN_IDENTITY to your Developer ID Application ce
 
 ENTITLEMENTS="${ENTITLEMENTS:-$(dirname "$0")/../apps/macos/SayItFlow/SayItFlow.entitlements}"
 
+echo "==> Signing embedded frameworks"
+if [[ -d "$APP/Contents/Frameworks" ]]; then
+  shopt -s nullglob
+  for item in "$APP/Contents/Frameworks"/*.dylib "$APP/Contents/Frameworks"/*.framework; do
+    codesign --force --options runtime --timestamp --sign "$IDENTITY" "$item"
+  done
+  shopt -u nullglob
+fi
+
 echo "==> Signing app bundle"
 if [[ -f "$ENTITLEMENTS" ]]; then
   codesign --force --options runtime --timestamp --entitlements "$ENTITLEMENTS" --sign "$IDENTITY" "$APP"

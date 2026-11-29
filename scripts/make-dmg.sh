@@ -23,6 +23,19 @@ if [[ ! -d "$APP" ]]; then
   exit 1
 fi
 
+sign_nested_frameworks() {
+  local app="$1"
+  shift
+  local fw_dir="$app/Contents/Frameworks"
+  if [[ -d "$fw_dir" ]]; then
+    shopt -s nullglob
+    for item in "$fw_dir"/*.dylib "$fw_dir"/*.framework; do
+      codesign --force "$@" "$item"
+    done
+    shopt -u nullglob
+  fi
+}
+
 if [[ -n "${SIGN_IDENTITY:-}" ]]; then
   echo "==> Code sign (SIGN_IDENTITY set)"
   NOTARIZE="${NOTARIZE:-0}" "$ROOT/scripts/codesign-app.sh" "$APP"
@@ -35,12 +48,15 @@ else
   ENTITLEMENTS="$ROOT/apps/macos/SayItFlow/SayItFlow.entitlements"
   if [[ "$AUTO_IDENTITY" == "Developer ID Application:"* ]]; then
     echo "==> Code sign with $AUTO_IDENTITY"
+    sign_nested_frameworks "$APP" --options runtime --timestamp --sign "$AUTO_IDENTITY"
     codesign --force --options runtime --timestamp --entitlements "$ENTITLEMENTS" --sign "$AUTO_IDENTITY" "$APP"
   elif [[ -n "$AUTO_IDENTITY" ]]; then
     echo "==> Code sign with $AUTO_IDENTITY"
+    sign_nested_frameworks "$APP" --sign "$AUTO_IDENTITY"
     codesign --force --entitlements "$ENTITLEMENTS" --sign "$AUTO_IDENTITY" "$APP"
   else
     echo "==> Ad-hoc sign app"
+    sign_nested_frameworks "$APP" --sign -
     codesign --force --entitlements "$ENTITLEMENTS" --sign - "$APP"
   fi
   codesign --verify --deep --strict "$APP"
