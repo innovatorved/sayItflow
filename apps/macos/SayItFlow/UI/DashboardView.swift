@@ -3,10 +3,8 @@ import KeyboardShortcuts
 
 enum MainWindowSection: String, CaseIterable, Identifiable, Hashable {
     case status
-    case history
     case dictation
-    case text
-    case permissions
+    case history
     case about
 
     var id: String { rawValue }
@@ -14,10 +12,8 @@ enum MainWindowSection: String, CaseIterable, Identifiable, Hashable {
     var title: String {
         switch self {
         case .status: "Status"
-        case .history: "History"
         case .dictation: "Dictation"
-        case .text: "Text & System"
-        case .permissions: "Permissions"
+        case .history: "History"
         case .about: "About"
         }
     }
@@ -25,10 +21,8 @@ enum MainWindowSection: String, CaseIterable, Identifiable, Hashable {
     var symbol: String {
         switch self {
         case .status: "waveform.circle"
-        case .history: "clock.arrow.circlepath"
         case .dictation: "mic"
-        case .text: "gearshape"
-        case .permissions: "lock.shield"
+        case .history: "clock.arrow.circlepath"
         case .about: "info.circle"
         }
     }
@@ -37,13 +31,13 @@ enum MainWindowSection: String, CaseIterable, Identifiable, Hashable {
 struct DashboardView: View {
     @EnvironmentObject private var appState: AppState
     @ObservedObject private var settings = AppSettings.shared
-    @ObservedObject private var engineSettings = EngineSettings.shared
     @ObservedObject private var vozEngine = VozEngine.shared
     @ObservedObject private var s1Mini = S1MiniEngine.shared
 
     @State private var selection: MainWindowSection = .status
     @State private var demoText = ""
     @State private var fixingKind: PermissionKind?
+    @State private var showPermissionsExpanded = false
 
     var initialSection: MainWindowSection?
 
@@ -81,8 +75,6 @@ struct DashboardView: View {
         .onAppear {
             if let initialSection {
                 selection = initialSection
-            } else if !Permissions.allGranted() {
-                selection = .permissions
             }
             if selection == .status {
                 configureTestInjection()
@@ -124,23 +116,32 @@ struct DashboardView: View {
             Spacer()
 
             if selection == .status {
-                StatusBadge(
+                let badge = StatusBadge(
                     kind: appState.statusLabel == "Ready" ? .granted : (appState.statusLabel == "Listening…" ? .info : .warning),
                     text: appState.statusLabel,
                     showDot: true
                 )
+                if appState.permissionsNeedAttention {
+                    Button {
+                        showPermissionsExpanded = true
+                    } label: {
+                        badge
+                    }
+                    .buttonStyle(.plain)
+                    .help("Show missing macOS permissions")
+                } else {
+                    badge
+                }
             }
         }
-        .padding(.bottom, 8)
+        .padding(.bottom, 4)
     }
 
     private func subtitleForSection(_ section: MainWindowSection) -> String {
         switch section {
-        case .status: "System health, speech recognition engine, and quick test."
+        case .status: "Permissions, on-device speech models, and quick dictation test."
+        case .dictation: "Hotkey trigger, language, AI text cleanup, vocabulary, and system preferences."
         case .history: "Every dictation automatically saved locally with exact timestamps."
-        case .dictation: "Hotkey trigger and language settings for Voz speech recognition."
-        case .text: "Output formatting, custom vocabulary, and system preferences."
-        case .permissions: "System accessibility and audio input access control."
         case .about: "SayItFlow version information and open-source models."
         }
     }
@@ -150,14 +151,10 @@ struct DashboardView: View {
         switch selection {
         case .status:
             statusDetail
+        case .dictation:
+            dictationDetail
         case .history:
             TranscriptHistoryView()
-        case .dictation:
-            dictationSettings
-        case .text:
-            textSettings
-        case .permissions:
-            permissionsDetail
         case .about:
             aboutDetail
         }
@@ -166,9 +163,11 @@ struct DashboardView: View {
     // MARK: - Status Detail
 
     private var statusDetail: some View {
-        VStack(spacing: 12) {
-            // Models Card (Compact)
-            VStack(alignment: .leading, spacing: 10) {
+        VStack(spacing: 14) {
+            permissionsCard
+
+            // On-Device AI Models Card
+            VStack(alignment: .leading, spacing: 12) {
                 HStack {
                     Text("ON-DEVICE AI MODELS")
                         .font(DesignTokens.fontMono(size: 10, weight: .medium))
@@ -176,7 +175,7 @@ struct DashboardView: View {
                         .foregroundStyle(DesignTokens.textMuted)
                     Spacer()
                     Text("100% Private · Apple Silicon")
-                        .font(DesignTokens.fontMono(size: 9))
+                        .font(DesignTokens.fontMono(size: 10))
                         .foregroundStyle(DesignTokens.textMuted)
                 }
 
@@ -184,19 +183,19 @@ struct DashboardView: View {
                 HStack(alignment: .center, spacing: 12) {
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 6) {
-                            Text(engineSettings.sttModelName)
-                                .font(.system(size: 12, weight: .semibold))
+                            Text("Desert Ant Voz")
+                                .font(.system(size: 13, weight: .semibold))
                                 .foregroundStyle(DesignTokens.textPrimary)
                                 .lineLimit(1)
                             Text("STT")
                                 .font(DesignTokens.fontMono(size: 9, weight: .medium))
                                 .foregroundStyle(DesignTokens.textMuted)
-                                .padding(.horizontal, 4)
+                                .padding(.horizontal, 5)
                                 .padding(.vertical, 1)
-                                .background(DesignTokens.borderSubtle.opacity(0.5), in: RoundedRectangle(cornerRadius: 3))
+                                .background(DesignTokens.borderSubtle.opacity(0.6), in: RoundedRectangle(cornerRadius: 3))
                         }
-                        Text("Parakeet 0.6B · 467 MB · Neural Engine · 25 Langs")
-                            .font(.system(size: 10))
+                        Text("Parakeet 0.6B · 467 MB · Neural Engine · 25 Languages")
+                            .font(.system(size: 11))
                             .foregroundStyle(DesignTokens.textSecondary)
                     }
                     Spacer()
@@ -220,18 +219,18 @@ struct DashboardView: View {
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 6) {
                             Text(s1Mini.selectedModel.shortName)
-                                .font(.system(size: 12, weight: .semibold))
+                                .font(.system(size: 13, weight: .semibold))
                                 .foregroundStyle(DesignTokens.textPrimary)
                                 .lineLimit(1)
                             Text("Normalizer")
                                 .font(DesignTokens.fontMono(size: 9, weight: .medium))
                                 .foregroundStyle(DesignTokens.textMuted)
-                                .padding(.horizontal, 4)
+                                .padding(.horizontal, 5)
                                 .padding(.vertical, 1)
-                                .background(DesignTokens.borderSubtle.opacity(0.5), in: RoundedRectangle(cornerRadius: 3))
+                                .background(DesignTokens.borderSubtle.opacity(0.6), in: RoundedRectangle(cornerRadius: 3))
                         }
                         Text(s1Mini.selectedModel.subtitle)
-                            .font(.system(size: 10))
+                            .font(.system(size: 11))
                             .foregroundStyle(DesignTokens.textSecondary)
                     }
                     Spacer()
@@ -247,14 +246,8 @@ struct DashboardView: View {
                         .buttonStyle(MonochromePrimaryButtonStyle(isCompact: true))
                     }
                 }
-
-                Divider().overlay(DesignTokens.borderSubtle)
-
-                Text("Desert Ant Voz · Emberon-2 by Promethic Labs · S1-mini by Superwhisper. Runs 100% in-process — no external apps required.")
-                    .font(.system(size: 10))
-                    .foregroundStyle(DesignTokens.textMuted)
             }
-            .monochromeCard(radius: DesignTokens.radiusMd, padding: 12)
+            .monochromeCard(radius: DesignTokens.radiusLg, padding: 14)
 
             // Try Dictation Card
             VStack(alignment: .leading, spacing: 10) {
@@ -271,15 +264,27 @@ struct DashboardView: View {
                     .font(.system(size: 11))
                     .foregroundStyle(DesignTokens.textSecondary)
 
-                TextEditor(text: $demoText)
-                    .font(.system(size: 13))
-                    .frame(minHeight: 80)
-                    .padding(8)
-                    .background(DesignTokens.surfaceSubtle, in: RoundedRectangle(cornerRadius: DesignTokens.radiusMd))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: DesignTokens.radiusMd)
-                            .stroke(DesignTokens.borderSubtle, lineWidth: 1)
-                    )
+                ZStack(alignment: .topLeading) {
+                    TextEditor(text: $demoText)
+                        .scrollContentBackground(.hidden)
+                        .font(.system(size: 13))
+                        .frame(minHeight: 80)
+                        .padding(8)
+
+                    if demoText.isEmpty {
+                        Text("Dictated text will appear here…")
+                            .font(.system(size: 13))
+                            .foregroundStyle(DesignTokens.textMuted)
+                            .padding(.horizontal, 13)
+                            .padding(.vertical, 10)
+                            .allowsHitTesting(false)
+                    }
+                }
+                .background(DesignTokens.surfaceSubtle, in: RoundedRectangle(cornerRadius: DesignTokens.radiusMd))
+                .overlay(
+                    RoundedRectangle(cornerRadius: DesignTokens.radiusMd)
+                        .stroke(DesignTokens.borderSubtle, lineWidth: 1)
+                )
 
                 if !demoText.isEmpty {
                     HStack {
@@ -289,87 +294,139 @@ struct DashboardView: View {
                     }
                 }
             }
-            .monochromeCard(radius: DesignTokens.radiusMd, padding: 12)
+            .monochromeCard(radius: DesignTokens.radiusLg, padding: 14)
         }
     }
 
-    // MARK: - Dictation Settings
+    private var permissionsCard: some View {
+        let needsAttention = appState.permissionsNeedAttention
+        let isExpanded = needsAttention || showPermissionsExpanded
 
-    private var dictationSettings: some View {
-        VStack(spacing: 16) {
-            VStack(alignment: .leading, spacing: 14) {
-                Text("Trigger Shortcut")
-                    .font(.system(size: 14, weight: .semibold))
-                    .tracking(-0.02)
-                    .foregroundStyle(DesignTokens.textPrimary)
-
-                Picker("Hotkey Trigger", selection: $settings.hotkeyMode) {
-                    ForEach(HotkeyMode.allCases) { mode in
-                        Text(mode.label).tag(mode)
-                    }
-                }
-                .pickerStyle(.radioGroup)
-
-                if settings.hotkeyMode == .custom {
-                    HStack {
-                        Text("Custom Shortcut:")
-                            .font(.system(size: 12))
-                            .foregroundStyle(DesignTokens.textSecondary)
-                        KeyboardShortcuts.Recorder("", name: .pushToTalk)
-                    }
-                    .padding(.top, 4)
-                }
-
-                Text("Hold for >0.25s to start dictating; quick tap types a normal character.")
-                    .font(.system(size: 11))
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Text("PERMISSIONS")
+                    .font(DesignTokens.fontMono(size: 10, weight: .medium))
+                    .tracking(DesignTokens.trackingLoose)
                     .foregroundStyle(DesignTokens.textMuted)
-            }
-            .monochromeCard()
 
+                if needsAttention {
+                    StatusBadge(kind: .warning, text: "Action required", showDot: true)
+                } else {
+                    StatusBadge(kind: .granted, text: "All granted", showDot: true)
+                }
+
+                Spacer()
+
+                if !needsAttention {
+                    Button(showPermissionsExpanded ? "Hide" : "Details") {
+                        showPermissionsExpanded.toggle()
+                    }
+                    .buttonStyle(MonochromeGhostButtonStyle(isCompact: true))
+                }
+            }
+
+            if isExpanded {
+                VStack(spacing: 8) {
+                    ForEach(PermissionKind.allCases) { kind in
+                        let status = appState.permissionStatuses[kind] ?? .notDetermined
+                        HStack(spacing: 10) {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(kind.title)
+                                    .font(.system(size: 13, weight: .medium))
+                                    .foregroundStyle(DesignTokens.textPrimary)
+                                Text(kind.detail)
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(DesignTokens.textSecondary)
+                            }
+                            Spacer()
+                            StatusBadge(kind: status.badgeKind, text: status.label, showDot: true)
+                            if status != .granted {
+                                Button(fixingKind == kind ? "…" : "Grant") {
+                                    Task { await fix(kind) }
+                                }
+                                .buttonStyle(MonochromePrimaryButtonStyle(isCompact: true))
+                                .disabled(fixingKind != nil)
+                            }
+                        }
+                        .padding(.vertical, 2)
+
+                        if kind != PermissionKind.allCases.last {
+                            Divider().overlay(DesignTokens.borderSubtle)
+                        }
+                    }
+                }
+            }
+        }
+        .monochromeCard(radius: DesignTokens.radiusLg, padding: 14)
+    }
+
+    // MARK: - Dictation Detail (Unified Shortcut, Language, AI Cleanup, Vocabulary & System)
+
+    private var dictationDetail: some View {
+        VStack(spacing: 14) {
+            // Shortcut & Language Card
             VStack(alignment: .leading, spacing: 14) {
-                HStack(alignment: .center) {
-                    VStack(alignment: .leading, spacing: 3) {
+                HStack(alignment: .top, spacing: 24) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Trigger Shortcut")
+                            .font(.system(size: 14, weight: .semibold))
+                            .tracking(-0.02)
+                            .foregroundStyle(DesignTokens.textPrimary)
+
+                        Picker("Trigger Shortcut", selection: $settings.hotkeyMode) {
+                            ForEach(HotkeyMode.allCases) { mode in
+                                Text(mode.label).tag(mode)
+                            }
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.radioGroup)
+
+                        if settings.hotkeyMode == .custom {
+                            HStack(spacing: 8) {
+                                Text("Shortcut:")
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(DesignTokens.textSecondary)
+                                KeyboardShortcuts.Recorder("", name: .pushToTalk)
+                            }
+                            .padding(.top, 2)
+                        }
+
+                        Text("Hold >0.25s to dictate; quick tap types normally.")
+                            .font(.system(size: 11))
+                            .foregroundStyle(DesignTokens.textMuted)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                    Divider().overlay(DesignTokens.borderSubtle)
+
+                    VStack(alignment: .leading, spacing: 10) {
                         Text("Spoken Language")
                             .font(.system(size: 14, weight: .semibold))
                             .tracking(-0.02)
                             .foregroundStyle(DesignTokens.textPrimary)
-                        Text("Only the 25 languages supported by Voz are available. Default is English.")
+
+                        Picker("Spoken Language", selection: $settings.selectedLanguage) {
+                            ForEach(VozEngine.supportedLanguageOptions) { lang in
+                                Text(lang.name).tag(lang.code)
+                            }
+                        }
+                        .labelsHidden()
+                        .frame(maxWidth: .infinity, alignment: .leading)
+
+                        Text("Voz supports 25 languages with no auto-detect; choose your primary language for accurate transcription.")
                             .font(.system(size: 11))
                             .foregroundStyle(DesignTokens.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                    Spacer()
-                    Picker("", selection: $engineSettings.selectedLanguage) {
-                        ForEach(VozEngine.supportedLanguageOptions) { lang in
-                            Text(lang.name).tag(lang.code)
-                        }
-                    }
-                    .frame(width: 180)
-                }
-
-                Divider().overlay(DesignTokens.borderSubtle)
-
-                HStack(spacing: 8) {
-                    Image(systemName: "info.circle")
-                        .font(.system(size: 12))
-                        .foregroundStyle(DesignTokens.textMuted)
-                    Text("Voz does not auto-detect spoken language. Specifying your language ensures accurate on-device transcription (7.40% WER) with zero CPU/GPU overhead.")
-                        .font(.system(size: 11))
-                        .foregroundStyle(DesignTokens.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
-            .monochromeCard()
-        }
-    }
+            .monochromeCard(radius: DesignTokens.radiusLg, padding: 14)
 
-    // MARK: - Text Settings
-
-    private var textSettings: some View {
-        VStack(spacing: 16) {
-            // Text Normalization Card (Embedded In-Process llama.cpp)
-            VStack(alignment: .leading, spacing: 14) {
+            // AI Text Cleanup Card (Embedded In-Process llama.cpp)
+            VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .center) {
-                    VStack(alignment: .leading, spacing: 3) {
+                    VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 6) {
                             Text("AI Text Cleanup")
                                 .font(.system(size: 14, weight: .semibold))
@@ -379,71 +436,63 @@ struct DashboardView: View {
                                 .font(.system(size: 11, weight: .medium))
                                 .foregroundStyle(DesignTokens.textMuted)
                         }
-                        Text("Runs directly inside SayItFlow (no external apps) to clean fillers, stutters, punctuation, and self-corrections.")
+                        Text("Removes fillers, stutters, and self-corrections in-process (English only).")
                             .font(.system(size: 11))
                             .foregroundStyle(DesignTokens.textSecondary)
                     }
                     Spacer()
-                    Toggle("", isOn: $s1Mini.isEnabled)
+                    Toggle("Enable AI Text Cleanup", isOn: $s1Mini.isEnabled)
+                        .labelsHidden()
                         .toggleStyle(.switch)
                 }
 
                 if s1Mini.isEnabled {
                     Divider().overlay(DesignTokens.borderSubtle)
 
-                    HStack {
-                        Text("Model")
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(DesignTokens.textSecondary)
-                            .frame(width: 80, alignment: .leading)
-                        Picker("", selection: $s1Mini.selectedModel) {
-                            ForEach(NormalizerModel.allCases) { model in
-                                Text("\(model.displayName) · \(model.sizeMB) MB").tag(model)
+                    VStack(alignment: .leading, spacing: 9) {
+                        pickerRow(label: "Model") {
+                            Picker("Model", selection: $s1Mini.selectedModel) {
+                                ForEach(NormalizerModel.allCases) { model in
+                                    Text("\(model.displayName) · \(model.sizeMB) MB").tag(model)
+                                }
                             }
+                            .labelsHidden()
+                            .pickerStyle(.segmented)
+                            .frame(maxWidth: .infinity)
                         }
-                        .pickerStyle(.segmented)
-                    }
 
-                    if s1Mini.selectedModel == .s1Mini {
-                        // Control Axes: Styling, Structure, Context (S1-mini only)
-                        VStack(alignment: .leading, spacing: 10) {
-                            HStack {
-                                Text("Styling")
-                                    .font(.system(size: 12, weight: .medium))
-                                    .foregroundStyle(DesignTokens.textSecondary)
-                                    .frame(width: 80, alignment: .leading)
-                                Picker("", selection: $s1Mini.styling) {
+                        if s1Mini.selectedModel == .s1Mini {
+                            pickerRow(label: "Styling") {
+                                Picker("Styling", selection: $s1Mini.styling) {
                                     ForEach(S1Styling.allCases) { style in
                                         Text(style.displayName).tag(style)
                                     }
                                 }
+                                .labelsHidden()
                                 .pickerStyle(.segmented)
+                                .frame(maxWidth: .infinity)
                             }
 
-                            HStack {
-                                Text("Structure")
-                                    .font(.system(size: 12, weight: .medium))
-                                    .foregroundStyle(DesignTokens.textSecondary)
-                                    .frame(width: 80, alignment: .leading)
-                                Picker("", selection: $s1Mini.structure) {
+                            pickerRow(label: "Structure") {
+                                Picker("Structure", selection: $s1Mini.structure) {
                                     ForEach(S1Structure.allCases) { structure in
                                         Text(structure.displayName).tag(structure)
                                     }
                                 }
+                                .labelsHidden()
                                 .pickerStyle(.segmented)
+                                .frame(maxWidth: .infinity)
                             }
 
-                            HStack {
-                                Text("Context")
-                                    .font(.system(size: 12, weight: .medium))
-                                    .foregroundStyle(DesignTokens.textSecondary)
-                                    .frame(width: 80, alignment: .leading)
-                                Picker("", selection: $s1Mini.context) {
+                            pickerRow(label: "Context") {
+                                Picker("Context", selection: $s1Mini.context) {
                                     ForEach(S1Context.allCases) { ctx in
                                         Text(ctx.displayName).tag(ctx)
                                     }
                                 }
+                                .labelsHidden()
                                 .pickerStyle(.segmented)
+                                .frame(maxWidth: .infinity)
                             }
                         }
                     }
@@ -452,35 +501,20 @@ struct DashboardView: View {
 
                     // Model Download / Status
                     HStack(alignment: .center) {
-                        VStack(alignment: .leading, spacing: 3) {
+                        VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 6) {
                                 Text("\(s1Mini.selectedModel.shortName) Weights (\(s1Mini.selectedModel.sizeMB) MB)")
                                     .font(.system(size: 12, weight: .medium))
                                     .foregroundStyle(DesignTokens.textPrimary)
                                 if s1Mini.isDownloaded {
-                                    Text("Ready")
-                                        .font(.system(size: 10, weight: .bold, design: .monospaced))
-                                        .padding(.horizontal, 6)
-                                        .padding(.vertical, 2)
-                                        .background(DesignTokens.surfaceSubtle, in: Capsule())
-                                        .foregroundStyle(DesignTokens.textPrimary)
+                                    StatusBadge(kind: .granted, text: "Ready")
                                 } else if s1Mini.isDownloading {
-                                    Text("Downloading \(Int(s1Mini.downloadProgress * 100))%")
-                                        .font(.system(size: 10, weight: .bold, design: .monospaced))
-                                        .padding(.horizontal, 6)
-                                        .padding(.vertical, 2)
-                                        .background(DesignTokens.surfaceSubtle, in: Capsule())
-                                        .foregroundStyle(DesignTokens.textSecondary)
+                                    StatusBadge(kind: .info, text: "Downloading \(Int(s1Mini.downloadProgress * 100))%")
                                 } else {
-                                    Text("Optional")
-                                        .font(.system(size: 10, weight: .bold, design: .monospaced))
-                                        .padding(.horizontal, 6)
-                                        .padding(.vertical, 2)
-                                        .background(DesignTokens.surfaceSubtle, in: Capsule())
-                                        .foregroundStyle(DesignTokens.textMuted)
+                                    StatusBadge(kind: .neutral, text: "Optional")
                                 }
                             }
-                            Text(s1Mini.isDownloaded ? "Runs natively in-process on Metal GPU — zero external apps." : "When not downloaded, instant built-in Swift rules clean your text.")
+                            Text(s1Mini.isDownloaded ? "Runs natively in-process on Metal GPU." : "When not downloaded, built-in Swift rules clean your text.")
                                 .font(.system(size: 11))
                                 .foregroundStyle(DesignTokens.textMuted)
                         }
@@ -500,98 +534,63 @@ struct DashboardView: View {
                             Button("Delete") {
                                 try? s1Mini.deleteModel()
                             }
-                            .buttonStyle(MonochromeGhostButtonStyle())
+                            .buttonStyle(MonochromeGhostButtonStyle(isCompact: true))
                         }
                     }
 
                     if let error = s1Mini.lastError {
                         Text(error)
                             .font(.system(size: 11))
-                            .foregroundStyle(.red)
-                    }
-
-                    Divider().overlay(DesignTokens.borderSubtle)
-
-                    HStack(spacing: 8) {
-                        Image(systemName: "info.circle")
-                            .font(.system(size: 12))
-                            .foregroundStyle(DesignTokens.textMuted)
-                        Text("AI cleanup is fine-tuned for English. For the other 24 languages supported by Voz, transcripts are passed directly without modification.")
-                            .font(.system(size: 11))
-                            .foregroundStyle(DesignTokens.textSecondary)
-                            .fixedSize(horizontal: false, vertical: true)
+                            .foregroundStyle(DesignTokens.dangerFg)
                     }
                 }
             }
-            .monochromeCard()
+            .monochromeCard(radius: DesignTokens.radiusLg, padding: 14)
 
-            // Custom Vocabulary Card
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Custom Vocabulary")
-                    .font(.system(size: 14, weight: .semibold))
-                    .tracking(-0.02)
-                    .foregroundStyle(DesignTokens.textPrimary)
+            // Custom Vocabulary & System Preferences Card
+            VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Custom Vocabulary")
+                        .font(.system(size: 14, weight: .semibold))
+                        .tracking(-0.02)
+                        .foregroundStyle(DesignTokens.textPrimary)
 
-                Text("Comma-separated names, acronyms, or technical terms to preserve exact spelling and casing.")
-                    .font(.system(size: 11))
-                    .foregroundStyle(DesignTokens.textSecondary)
+                    Text("Comma-separated names, acronyms, or technical terms to preserve exact spelling and casing.")
+                        .font(.system(size: 11))
+                        .foregroundStyle(DesignTokens.textSecondary)
 
-                TextField("e.g. SayItFlow, SwiftUI, Xcode, PostgreSQL", text: $settings.vocabularyText)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 12))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 8)
-                    .background(DesignTokens.surfaceSubtle, in: RoundedRectangle(cornerRadius: DesignTokens.radiusMd))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: DesignTokens.radiusMd)
-                            .stroke(DesignTokens.borderSubtle, lineWidth: 1)
-                    )
+                    TextField("e.g. SayItFlow, SwiftUI, Xcode, PostgreSQL", text: $settings.vocabularyText)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 12))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 8)
+                        .background(DesignTokens.surfaceSubtle, in: RoundedRectangle(cornerRadius: DesignTokens.radiusMd))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: DesignTokens.radiusMd)
+                                .stroke(DesignTokens.borderSubtle, lineWidth: 1)
+                        )
+                }
+
+                Divider().overlay(DesignTokens.borderSubtle)
+
+                HStack(spacing: 24) {
+                    Toggle("Sound feedback on start & stop", isOn: $settings.soundFeedbackEnabled)
+                        .font(.system(size: 13))
+                    Toggle("Launch SayItFlow at login", isOn: $settings.launchAtLogin)
+                        .font(.system(size: 13))
+                }
             }
-            .monochromeCard()
-
-            // Audio & Feedback Card
-            VStack(alignment: .leading, spacing: 14) {
-                Text("Audio & Feedback")
-                    .font(.system(size: 14, weight: .semibold))
-                    .tracking(-0.02)
-                    .foregroundStyle(DesignTokens.textPrimary)
-
-                Toggle("Sound feedback on start & stop", isOn: $settings.soundFeedbackEnabled)
-                    .font(.system(size: 13))
-                Toggle("Launch SayItFlow at login", isOn: $settings.launchAtLogin)
-                    .font(.system(size: 13))
-            }
-            .monochromeCard()
+            .monochromeCard(radius: DesignTokens.radiusLg, padding: 14)
         }
     }
 
-    // MARK: - Permissions Detail
-
-    private var permissionsDetail: some View {
-        VStack(spacing: 12) {
-            ForEach(PermissionKind.allCases) { kind in
-                let status = appState.permissionStatuses[kind] ?? .notDetermined
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(kind.title)
-                            .font(.system(size: 14, weight: .medium))
-                            .foregroundStyle(DesignTokens.textPrimary)
-                        Text(kind.detail)
-                            .font(.system(size: 12))
-                            .foregroundStyle(DesignTokens.textSecondary)
-                    }
-                    Spacer()
-                    StatusBadge(kind: status.badgeKind, text: status.label, showDot: true)
-                    if status != .granted {
-                        Button(fixingKind == kind ? "…" : "Grant") {
-                            Task { await fix(kind) }
-                        }
-                        .buttonStyle(MonochromePrimaryButtonStyle(isCompact: true))
-                        .disabled(fixingKind != nil)
-                    }
-                }
-                .monochromeCard(padding: 12)
-            }
+    private func pickerRow<Content: View>(label: String, @ViewBuilder content: () -> Content) -> some View {
+        HStack(spacing: 12) {
+            Text(label)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(DesignTokens.textSecondary)
+                .frame(width: 72, alignment: .leading)
+            content()
         }
     }
 
@@ -615,7 +614,7 @@ struct DashboardView: View {
                 Grid(alignment: .leading, horizontalSpacing: 24, verticalSpacing: 6) {
                     GridRow {
                         Text("Version").font(.system(size: 12)).foregroundStyle(DesignTokens.textSecondary)
-                        Text(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.7.0")
+                        Text(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.7.3")
                             .font(.system(size: 12, design: .monospaced))
                             .foregroundStyle(DesignTokens.textPrimary)
                     }

@@ -10,23 +10,23 @@ struct SayItFlowApp: App {
             MenuBarView()
                 .environmentObject(appState)
         } label: {
-            MenuBarIconLabel(appState: appState)
+            MenuBarIconLabel()
         }
         .menuBarExtraStyle(.window)
-
-        Settings {
-            SettingsView()
-                .environmentObject(appState)
-                .frame(minWidth: 860, minHeight: 600)
+        .commands {
+            CommandGroup(replacing: .appSettings) {
+                Button("Settings…") {
+                    DashboardWindowController.shared.present(section: .dictation)
+                }
+                .keyboardShortcut(",", modifiers: .command)
+            }
         }
     }
 }
 
 private struct MenuBarIconLabel: View {
-    @ObservedObject var appState: AppState
-
     var body: some View {
-        Image(nsImage: MenuBarIconRenderer.icon(for: appState))
+        Image(nsImage: MenuBarIconRenderer.templateIcon)
             .frame(width: 18, height: 18)
             .accessibilityLabel("SayItFlow")
     }

@@ -4,14 +4,34 @@ import XCTest
 @MainActor
 final class S1MiniEngineTests: XCTestCase {
     var engine: S1MiniEngine!
+    private var previousIsEnabled: Bool!
+    private var previousStyling: S1Styling!
+    private var previousStructure: S1Structure!
+    private var previousContext: S1Context!
+    private var previousSelectedModel: NormalizerModel!
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         engine = S1MiniEngine.shared
+        previousIsEnabled = engine.isEnabled
+        previousStyling = engine.styling
+        previousStructure = engine.structure
+        previousContext = engine.context
+        previousSelectedModel = engine.selectedModel
+
         engine.isEnabled = true
         engine.styling = .semiFormal
         engine.structure = .prose
         engine.context = .general
+    }
+
+    override func tearDown() async throws {
+        engine.isEnabled = previousIsEnabled
+        engine.styling = previousStyling
+        engine.structure = previousStructure
+        engine.context = previousContext
+        engine.selectedModel = previousSelectedModel
+        try await super.tearDown()
     }
 
     func testPromptFormattingIncludesMandatoryThinkingBlock() {

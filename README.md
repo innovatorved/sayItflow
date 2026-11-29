@@ -5,7 +5,7 @@
 Hold a key → speak → release.  
 Clean text appears instantly in any app.
 
-Runs entirely on-device with [Desert Ant Voz](https://desertant.com/models/voz/) on the Apple Neural Engine + S1-mini.  
+Runs entirely on-device with [Desert Ant Voz](https://desertant.com/models/voz/) on the Apple Neural Engine + Emberon-2 or S1-mini.  
 **Zero cloud. Near-zero idle footprint. Your audio never leaves your Mac.**
 
 ### Why most “local” dictation apps still feel heavy
@@ -36,7 +36,7 @@ When you press the hotkey again, the models stream back in while you speak — s
 - **Fast** — Voz on the Apple Neural Engine + CPU parallel pipeline (up to 640× real-time)
 - **Light** — Native Swift menu-bar app with intelligent model unloading
 - **Multilingual** — 25 languages
-- **Clean English** — S1-mini removes fillers, fixes punctuation & numbers
+- **Clean English** — Emberon-2 (Lite) or S1-mini (Full) removes fillers, fixes punctuation & numbers
 
 
 ## Requirements
@@ -63,10 +63,14 @@ Grab the latest `SayItFlow.dmg` from the [Releases](https://github.com/innovator
 
 ### Build from source
 
+Requires full Xcode on Apple Silicon.
+
 ```bash
-git clone git@github.com:innovatorved/sayitflow.git
-cd sayitflow
-make dmg
+git clone https://github.com/innovatorved/sayItflow.git
+cd sayItflow
+make dmg        # Build build/SayItFlow.dmg
+make install    # Build DMG and install to /Applications/SayItFlow.app
+make test       # Run unit tests (add UNSIGNED=1 if building without an Apple signing team)
 ```
 
 ---
@@ -83,17 +87,17 @@ make dmg
 
 ## Architecture
 
-`Mic → Desert Ant Voz (Core ML / Apple Neural Engine) → S1-mini → Injected text`
+`Mic → Desert Ant Voz (Core ML / Apple Neural Engine) → Emberon-2 / S1-mini → Injected text`
 
 1. **Speech recognition** — [Desert Ant Voz](https://desertant.com/models/voz/) (467 MB, 25 languages, runs fully on the Neural Engine)
-2. **Text cleanup** — [S1-mini by Superwhisper](https://huggingface.co/superwhisper/s1-mini) polishes English (fillers, punctuation, numbers). Non-English is left untouched.
+2. **Text cleanup** — [Emberon-2](https://huggingface.co/PromethicLabs/Emberon-2) (200 MB, ~90 ms, Metal GPU) or [S1-mini by Superwhisper](https://huggingface.co/superwhisper/s1-mini) polishes English (fillers, punctuation, numbers). Non-English is left untouched.
 3. **Hotkey engine** — Low-level `CGEventTap` (cleanly distinguishes taps vs long holds)
 4. **Text insertion** — Accessibility API + keystroke fallback
 5. **UI** — Minimal monochromatic menu-bar design
 
 Extra engineering for smoothness:
 - Hardware-accelerated audio metering (Accelerate / vDSP)
-- Pre-allocated 120-second ring buffer (zero mid-speech allocations)
+- Pre-allocated 120-second audio buffer (zero mid-speech allocations)
 - Cached regexes & formatters
 
 
@@ -101,6 +105,7 @@ Extra engineering for smoothness:
 
 - **SayItFlow** - MIT © [innovatorved](https://github.com/innovatorved)
 - **Desert Ant Voz** - Desert Ant Labs Source-Available License 1.0 (free under 100k MAUs)
+- **Emberon-2** - [Promethic Labs](https://huggingface.co/PromethicLabs/Emberon-2)
 - **S1-mini** - Apache 2.0 + naming clause © Superwhisper (must be credited as “S1-mini by Superwhisper”)
 
 ---

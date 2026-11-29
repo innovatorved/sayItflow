@@ -2,10 +2,7 @@ import XCTest
 @testable import SayItFlow
 
 /// `typeText` used to emit one event per Unicode *scalar* via `UniChar(scalar.value)`,
-/// which truncated non-BMP characters and split combining sequences. It also made the
-/// emitted event count disagree with `String.count`, which is the number handed to
-/// `selectBackward(characterCount:)` when replacing typed text — so polish rewrites
-/// under-selected and ate neighbouring characters.
+/// which truncated non-BMP characters and split combining sequences.
 @MainActor
 final class KeystrokeEmitterTests: XCTestCase {
     func testEmittedUnitCountMatchesCharacterCount() {
@@ -43,27 +40,5 @@ final class KeystrokeEmitterTests: XCTestCase {
 
     func testEmptyTextProducesNoUnits() {
         XCTAssertTrue(KeystrokeEmitter.graphemeUnits(for: "").isEmpty)
-    }
-
-    func testClampedBackwardUnitsRejectsUnknownBudget() {
-        XCTAssertEqual(KeystrokeEmitter.clampedBackwardUnits(requested: 50, budget: nil), 0)
-        XCTAssertEqual(KeystrokeEmitter.clampedBackwardUnits(requested: 50, budget: 0), 0)
-    }
-
-    func testClampedBackwardUnitsNeverExceedsBudget() {
-        XCTAssertEqual(KeystrokeEmitter.clampedBackwardUnits(requested: 200, budget: 42), 42)
-        XCTAssertEqual(KeystrokeEmitter.clampedBackwardUnits(requested: 10, budget: 42), 10)
-    }
-
-    func testWordUnitsNeverExceedCharacterBudget() {
-        let raw = "one two three four five six seven eight nine ten"
-        XCTAssertLessThanOrEqual(
-            KeystrokeEmitter.clampedWordUnits(raw: raw, budget: 3),
-            3
-        )
-        XCTAssertEqual(
-            KeystrokeEmitter.clampedWordUnits(raw: raw, budget: 0),
-            0
-        )
     }
 }

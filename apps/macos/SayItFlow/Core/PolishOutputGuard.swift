@@ -1,16 +1,10 @@
 import Foundation
 
-enum PolishStructure: String, CaseIterable, Identifiable, Codable {
-    case prose
-    case lists
-    var id: String { rawValue }
-}
-
 enum PolishOutputGuard {
     static func shouldApplyPolishResult(
         raw: String,
         polished: String,
-        structure: PolishStructure = .prose
+        structure: S1Structure = .prose
     ) -> Bool {
         let trimmed = polished.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return false }

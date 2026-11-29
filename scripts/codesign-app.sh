@@ -21,7 +21,9 @@ if [[ "${NOTARIZE:-0}" == "1" ]]; then
   : "${NOTARY_APPLE_ID:?Set NOTARY_APPLE_ID}"
   : "${NOTARY_TEAM_ID:?Set NOTARY_TEAM_ID}"
   : "${NOTARY_PASSWORD:?Set NOTARY_PASSWORD (app-specific password)}"
-  ZIP="$(mktemp -t sayitflow-notarize).zip"
+  TMPDIR_NOTARIZE="$(mktemp -d -t sayitflow-notarize)"
+  trap 'rm -rf "$TMPDIR_NOTARIZE"' EXIT
+  ZIP="$TMPDIR_NOTARIZE/SayItFlow.zip"
   ditto -c -k --keepParent "$APP" "$ZIP"
   echo "==> Submitting for notarization"
   xcrun notarytool submit "$ZIP" \
@@ -30,6 +32,5 @@ if [[ "${NOTARIZE:-0}" == "1" ]]; then
     --password "$NOTARY_PASSWORD" \
     --wait
   xcrun stapler staple "$APP"
-  rm -f "$ZIP"
   echo "Notarized and stapled: $APP"
 fi

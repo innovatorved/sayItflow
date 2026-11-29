@@ -9,6 +9,7 @@ struct TranscriptHistoryView: View {
     @State private var searchQuery = ""
     @State private var copiedID: UUID?
     @State private var expandedRawIDs: Set<UUID> = []
+    @State private var expandedTextIDs: Set<UUID> = []
     @State private var showClearConfirmation = false
     @State private var exportedFeedback = false
 
@@ -139,7 +140,7 @@ struct TranscriptHistoryView: View {
                     Button("Clear") {
                         showClearConfirmation = true
                     }
-                    .buttonStyle(MonochromeGhostButtonStyle())
+                    .buttonStyle(MonochromeGhostButtonStyle(isCompact: true))
                 }
             }
 
@@ -172,30 +173,18 @@ struct TranscriptHistoryView: View {
     private func entryCard(_ entry: TranscriptEntry) -> some View {
         let isCopied = copiedID == entry.id
         let isRawExpanded = expandedRawIDs.contains(entry.id)
+        let isTextExpanded = expandedTextIDs.contains(entry.id)
+        let isLongText = entry.text.count > 220 || entry.text.components(separatedBy: .newlines).count > 4
 
         return VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .center, spacing: 8) {
-                Text(Self.timeFormatter.string(from: entry.timestamp))
-                    .font(DesignTokens.fontMono(size: 11, weight: .medium))
-                    .foregroundStyle(DesignTokens.textPrimary)
-
-                if let appName = entry.targetAppName, !appName.isEmpty {
-                    chip(appName)
-                }
-
-                chip("\(entry.wordCount)w")
-
-                if entry.durationSeconds > 0 {
-                    chip(String(format: "%.1fs", entry.durationSeconds))
-                }
+                Text(metadataSummary(for: entry))
+                    .font(DesignTokens.fontMono(size: 10.5))
+                    .foregroundStyle(DesignTokens.textMuted)
+                    .lineLimit(1)
 
                 if !entry.injectionSucceeded {
-                    Text("Clipboard only")
-                        .font(DesignTokens.fontMono(size: 9, weight: .medium))
-                        .foregroundStyle(DesignTokens.warningFg)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(DesignTokens.warningBg, in: RoundedRectangle(cornerRadius: 4))
+                    StatusBadge(kind: .warning, text: "Clipboard only")
                 }
 
                 Spacer()
@@ -249,11 +238,27 @@ struct TranscriptHistoryView: View {
                 .help("Delete transcript")
             }
 
-            Text(entry.text)
-                .font(.system(size: 13))
-                .foregroundStyle(DesignTokens.textPrimary)
-                .textSelection(.enabled)
-                .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(entry.text)
+                    .font(.system(size: 13))
+                    .foregroundStyle(DesignTokens.textPrimary)
+                    .lineLimit(isTextExpanded ? nil : 4)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                if isLongText {
+                    Button(isTextExpanded ? "Show less" : "Show more") {
+                        if isTextExpanded {
+                            expandedTextIDs.remove(entry.id)
+                        } else {
+                            expandedTextIDs.insert(entry.id)
+                        }
+                    }
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(DesignTokens.textSecondary)
+                    .buttonStyle(.plain)
+                }
+            }
 
             if isRawExpanded, let raw = entry.rawText {
                 VStack(alignment: .leading, spacing: 3) {
@@ -275,17 +280,16 @@ struct TranscriptHistoryView: View {
         .monochromeCard(radius: DesignTokens.radiusMd, padding: 12)
     }
 
-    private func chip(_ text: String) -> some View {
-        Text(text)
-            .font(DesignTokens.fontMono(size: 10))
-            .foregroundStyle(DesignTokens.textSecondary)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
-            .background(DesignTokens.surfaceSubtle, in: RoundedRectangle(cornerRadius: 4))
-            .overlay(
-                RoundedRectangle(cornerRadius: 4)
-                    .stroke(DesignTokens.borderSubtle, lineWidth: 1)
-            )
+    private func metadataSummary(for entry: TranscriptEntry) -> String {
+        var parts = [Self.timeFormatter.string(from: entry.timestamp)]
+        if let appName = entry.targetAppName, !appName.isEmpty {
+            parts.append(appName)
+        }
+        parts.append("\(entry.wordCount)w")
+        if entry.durationSeconds > 0 {
+            parts.append(String(format: "%.1fs", entry.durationSeconds))
+        }
+        return parts.joined(separator: " · ")
     }
 
     // MARK: - Empty States

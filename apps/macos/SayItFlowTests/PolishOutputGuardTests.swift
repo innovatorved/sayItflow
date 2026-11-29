@@ -32,14 +32,14 @@ final class PolishOutputGuardTests: XCTestCase {
             PolishOutputGuard.shouldApplyPolishResult(
                 raw: raw,
                 polished: polished,
-                structure: .lists
+                structure: S1Structure.lists
             )
         )
         XCTAssertFalse(
             PolishOutputGuard.shouldApplyPolishResult(
                 raw: raw,
                 polished: polished,
-                structure: .prose
+                structure: S1Structure.prose
             )
         )
     }

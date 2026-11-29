@@ -7,7 +7,6 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		B10000000000000000000003 /* EngineSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000003 /* EngineSettings.swift */; };
 		B10000000000000000000004 /* PolishOutputGuard.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000004 /* PolishOutputGuard.swift */; };
 		A10000000000000000000001 /* SayItFlowApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000001 /* SayItFlowApp.swift */; };
 		A10000000000000000000002 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000002 /* AppDelegate.swift */; };
@@ -20,7 +19,6 @@
 		A10000000000000000000015 /* DesignTokens.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000015 /* DesignTokens.swift */; };
 		A10000000000000000000018 /* StatusBadge.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000018 /* StatusBadge.swift */; };
 		A10000000000000000000019 /* RecordingHUD.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000019 /* RecordingHUD.swift */; };
-		A10000000000000000000020 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000020 /* SettingsView.swift */; };
 		A10000000000000000000021 /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000021 /* OnboardingView.swift */; };
 		A10000000000000000000022 /* MenuBarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000022 /* MenuBarView.swift */; };
 		A10000000000000000000023 /* Permissions.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000023 /* Permissions.swift */; };
@@ -46,7 +44,7 @@
 		C10000000000000000000005 /* AppLogger.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000005 /* AppLogger.swift */; };
 		C10000000000000000000006 /* SayItFlowError.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000006 /* SayItFlowError.swift */; };
 		C10000000000000000000010 /* SetupStepLogic.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000010 /* SetupStepLogic.swift */; };
-		C10000000000000000000012 /* LiveInjectionPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000012 /* LiveInjectionPolicy.swift */; };
+		C10000000000000000000012 /* InjectionTargetPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000012 /* InjectionTargetPolicy.swift */; };
 		E10000000000000000000001 /* KeystrokeEmitter.swift in Sources */ = {isa = PBXBuildFile; fileRef = E20000000000000000000001 /* KeystrokeEmitter.swift */; };
 		F10000000000000000000001 /* InjectionFallback.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20000000000000000000001 /* InjectionFallback.swift */; };
 		F10000000000000000000002 /* PasteboardRescue.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20000000000000000000002 /* PasteboardRescue.swift */; };
@@ -65,8 +63,8 @@
 		T10000000000000000000019 /* KeystrokeEmitterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = T20000000000000000000019 /* KeystrokeEmitterTests.swift */; };
 		T10000000000000000000020 /* PermissionSettingsURLTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = T20000000000000000000020 /* PermissionSettingsURLTests.swift */; };
 		T10000000000000000000022 /* PolishOutputGuardTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = T20000000000000000000022 /* PolishOutputGuardTests.swift */; };
-		T100000000000000000000099 /* S1MiniEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = T200000000000000000000099 /* S1MiniEngineTests.swift */; };
-		T100000000000000000000100 /* TextInjectorPipelineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = T200000000000000000000100 /* TextInjectorPipelineTests.swift */; };
+		T10000000000000000000099 /* S1MiniEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = T20000000000000000000099 /* S1MiniEngineTests.swift */; };
+		T10000000000000000000100 /* TextInjectorPipelineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = T20000000000000000000100 /* TextInjectorPipelineTests.swift */; };
 		H10000000000000000000011 /* TranscriptHistoryStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = H20000000000000000000011 /* TranscriptHistoryStoreTests.swift */; };
 		H10000000000000000000012 /* AudioSampleCollectorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = H20000000000000000000012 /* AudioSampleCollectorTests.swift */; };
 		H10000000000000000000013 /* VocabularyStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = H20000000000000000000013 /* VocabularyStoreTests.swift */; };
@@ -86,7 +84,6 @@
 /* Begin PBXFileReference section */
 		V20000000000000000000002 /* VozEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VozEngine.swift; sourceTree = "<group>"; };
 		S20000000000000000000001 /* S1MiniEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = S1MiniEngine.swift; sourceTree = "<group>"; };
-		B20000000000000000000003 /* EngineSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EngineSettings.swift; sourceTree = "<group>"; };
 		B20000000000000000000004 /* PolishOutputGuard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PolishOutputGuard.swift; sourceTree = "<group>"; };
 		A20000000000000000000001 /* SayItFlowApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SayItFlowApp.swift; sourceTree = "<group>"; };
 		A20000000000000000000002 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
@@ -99,7 +96,6 @@
 		A20000000000000000000015 /* DesignTokens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignTokens.swift; sourceTree = "<group>"; };
 		A20000000000000000000018 /* StatusBadge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusBadge.swift; sourceTree = "<group>"; };
 		A20000000000000000000019 /* RecordingHUD.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingHUD.swift; sourceTree = "<group>"; };
-		A20000000000000000000020 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		A20000000000000000000021 /* OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingView.swift; sourceTree = "<group>"; };
 		A20000000000000000000022 /* MenuBarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuBarView.swift; sourceTree = "<group>"; };
 		A20000000000000000000023 /* Permissions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Permissions.swift; sourceTree = "<group>"; };
@@ -123,7 +119,7 @@
 		C20000000000000000000005 /* AppLogger.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLogger.swift; sourceTree = "<group>"; };
 		C20000000000000000000006 /* SayItFlowError.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SayItFlowError.swift; sourceTree = "<group>"; };
 		C20000000000000000000010 /* SetupStepLogic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetupStepLogic.swift; sourceTree = "<group>"; };
-		C20000000000000000000012 /* LiveInjectionPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveInjectionPolicy.swift; sourceTree = "<group>"; };
+		C20000000000000000000012 /* InjectionTargetPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InjectionTargetPolicy.swift; sourceTree = "<group>"; };
 		E20000000000000000000001 /* KeystrokeEmitter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeystrokeEmitter.swift; sourceTree = "<group>"; };
 		F20000000000000000000001 /* InjectionFallback.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InjectionFallback.swift; sourceTree = "<group>"; };
 		F20000000000000000000002 /* PasteboardRescue.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasteboardRescue.swift; sourceTree = "<group>"; };
@@ -142,8 +138,8 @@
 		T20000000000000000000019 /* KeystrokeEmitterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeystrokeEmitterTests.swift; sourceTree = "<group>"; };
 		T20000000000000000000020 /* PermissionSettingsURLTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PermissionSettingsURLTests.swift; sourceTree = "<group>"; };
 		T20000000000000000000022 /* PolishOutputGuardTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PolishOutputGuardTests.swift; sourceTree = "<group>"; };
-		T200000000000000000000099 /* S1MiniEngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = S1MiniEngineTests.swift; sourceTree = "<group>"; };
-		T200000000000000000000100 /* TextInjectorPipelineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextInjectorPipelineTests.swift; sourceTree = "<group>"; };
+		T20000000000000000000099 /* S1MiniEngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = S1MiniEngineTests.swift; sourceTree = "<group>"; };
+		T20000000000000000000100 /* TextInjectorPipelineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextInjectorPipelineTests.swift; sourceTree = "<group>"; };
 		H20000000000000000000011 /* TranscriptHistoryStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranscriptHistoryStoreTests.swift; sourceTree = "<group>"; };
 		H20000000000000000000012 /* AudioSampleCollectorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioSampleCollectorTests.swift; sourceTree = "<group>"; };
 		H20000000000000000000013 /* VocabularyStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VocabularyStoreTests.swift; sourceTree = "<group>"; };
@@ -187,12 +183,9 @@
 				A20000000000000000000001 /* SayItFlowApp.swift */,
 				A20000000000000000000002 /* AppDelegate.swift */,
 				A60000000000000000000004 /* App */,
-				B60000000000000000000001 /* Bridge */,
 				C60000000000000000000001 /* Core */,
 				A60000000000000000000005 /* Input */,
 				A60000000000000000000006 /* Audio */,
-				A60000000000000000000007 /* Transcription */,
-				A60000000000000000000008 /* Polish */,
 				A60000000000000000000009 /* Injection */,
 				A60000000000000000000010 /* UI */,
 				A60000000000000000000011 /* Permissions */,
@@ -214,14 +207,6 @@
 			sourceTree = "<group>";
 		};
 
-		B60000000000000000000001 /* Bridge */ = {
-			isa = PBXGroup;
-			children = (
-				B20000000000000000000003 /* EngineSettings.swift */,
-			);
-			path = Bridge;
-			sourceTree = "<group>";
-		};
 		A60000000000000000000004 /* App */ = {
 			isa = PBXGroup;
 			children = (
@@ -248,20 +233,6 @@
 			path = Audio;
 			sourceTree = "<group>";
 		};
-		A60000000000000000000007 /* Transcription */ = {
-			isa = PBXGroup;
-			children = (
-			);
-			path = Transcription;
-			sourceTree = "<group>";
-		};
-		A60000000000000000000008 /* Polish */ = {
-			isa = PBXGroup;
-			children = (
-			);
-			path = Polish;
-			sourceTree = "<group>";
-		};
 		A60000000000000000000009 /* Injection */ = {
 			isa = PBXGroup;
 			children = (
@@ -278,7 +249,6 @@
 			children = (
 				A60000000000000000000013 /* Design */,
 				A20000000000000000000019 /* RecordingHUD.swift */,
-				A20000000000000000000020 /* SettingsView.swift */,
 				A20000000000000000000021 /* OnboardingView.swift */,
 				A20000000000000000000035 /* SetupStep.swift */,
 				A20000000000000000000030 /* OnboardingWindowController.swift */,
@@ -332,7 +302,7 @@
 				C20000000000000000000006 /* SayItFlowError.swift */,
 				B20000000000000000000004 /* PolishOutputGuard.swift */,
 				C20000000000000000000010 /* SetupStepLogic.swift */,
-				C20000000000000000000012 /* LiveInjectionPolicy.swift */,
+				C20000000000000000000012 /* InjectionTargetPolicy.swift */,
 				G20000000000000000000005 /* SessionTrace.swift */,
 				H20000000000000000000001 /* AudioSampleCollector.swift */,
 				H20000000000000000000002 /* TranscriptHistoryStore.swift */,
@@ -353,8 +323,8 @@
 				T20000000000000000000017 /* PasteboardRescueTests.swift */,
 				T20000000000000000000020 /* PermissionSettingsURLTests.swift */,
 				T20000000000000000000022 /* PolishOutputGuardTests.swift */,
-				T200000000000000000000099 /* S1MiniEngineTests.swift */,
-				T200000000000000000000100 /* TextInjectorPipelineTests.swift */,
+				T20000000000000000000099 /* S1MiniEngineTests.swift */,
+				T20000000000000000000100 /* TextInjectorPipelineTests.swift */,
 				H20000000000000000000011 /* TranscriptHistoryStoreTests.swift */,
 				H20000000000000000000012 /* AudioSampleCollectorTests.swift */,
 				H20000000000000000000013 /* VocabularyStoreTests.swift */,
@@ -468,9 +438,8 @@
 				A10000000000000000000001 /* SayItFlowApp.swift in Sources */,
 				V10000000000000000000002 /* VozEngine.swift in Sources */,
 				S10000000000000000000001 /* S1MiniEngine.swift in Sources */,
-				B10000000000000000000003 /* EngineSettings.swift in Sources */,
 				B10000000000000000000004 /* PolishOutputGuard.swift in Sources */,
-														A10000000000000000000002 /* AppDelegate.swift in Sources */,
+				A10000000000000000000002 /* AppDelegate.swift in Sources */,
 				A10000000000000000000003 /* AppState.swift in Sources */,
 				A10000000000000000000004 /* DictationCoordinator.swift in Sources */,
 				A10000000000000000000005 /* HotkeyEngine.swift in Sources */,
@@ -482,7 +451,6 @@
 				A10000000000000000000033 /* HotkeyKeyCap.swift in Sources */,
 				A10000000000000000000034 /* VoiceMarkView.swift in Sources */,
 				A10000000000000000000019 /* RecordingHUD.swift in Sources */,
-				A10000000000000000000020 /* SettingsView.swift in Sources */,
 				A10000000000000000000021 /* OnboardingView.swift in Sources */,
 				A10000000000000000000029 /* OnboardingWindowController.swift in Sources */,
 				A10000000000000000000030 /* DashboardView.swift in Sources */,
@@ -500,7 +468,7 @@
 				C10000000000000000000005 /* AppLogger.swift in Sources */,
 				C10000000000000000000006 /* SayItFlowError.swift in Sources */,
 				C10000000000000000000010 /* SetupStepLogic.swift in Sources */,
-				C10000000000000000000012 /* LiveInjectionPolicy.swift in Sources */,
+				C10000000000000000000012 /* InjectionTargetPolicy.swift in Sources */,
 				E10000000000000000000001 /* KeystrokeEmitter.swift in Sources */,
 				F10000000000000000000001 /* InjectionFallback.swift in Sources */,
 				F10000000000000000000002 /* PasteboardRescue.swift in Sources */,
@@ -526,8 +494,8 @@
 				T10000000000000000000020 /* PermissionSettingsURLTests.swift in Sources */,
 				T10000000000000000000019 /* KeystrokeEmitterTests.swift in Sources */,
 				T10000000000000000000022 /* PolishOutputGuardTests.swift in Sources */,
-				T100000000000000000000099 /* S1MiniEngineTests.swift in Sources */,
-				T100000000000000000000100 /* TextInjectorPipelineTests.swift in Sources */,
+				T10000000000000000000099 /* S1MiniEngineTests.swift in Sources */,
+				T10000000000000000000100 /* TextInjectorPipelineTests.swift in Sources */,
 				H10000000000000000000011 /* TranscriptHistoryStoreTests.swift in Sources */,
 				H10000000000000000000012 /* AudioSampleCollectorTests.swift in Sources */,
 				H10000000000000000000013 /* VocabularyStoreTests.swift in Sources */,
@@ -592,7 +560,7 @@
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 10;
+				CURRENT_PROJECT_VERSION = 11;
 				DEVELOPMENT_TEAM = X7B3MSL8U7;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_TESTABILITY = YES;
@@ -602,7 +570,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 1.7.2;
+				MARKETING_VERSION = 1.7.3;
 				PRODUCT_BUNDLE_IDENTIFIER = com.innovatorved.sayitflow;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -618,7 +586,7 @@
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 10;
+				CURRENT_PROJECT_VERSION = 11;
 				DEVELOPMENT_TEAM = X7B3MSL8U7;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -629,7 +597,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 1.7.2;
+				MARKETING_VERSION = 1.7.3;
 				PRODUCT_BUNDLE_IDENTIFIER = com.innovatorved.sayitflow;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -642,11 +610,11 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 10;
+				CURRENT_PROJECT_VERSION = 11;
 				DEVELOPMENT_TEAM = X7B3MSL8U7;
 				GENERATE_INFOPLIST_FILE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 1.7.2;
+				MARKETING_VERSION = 1.7.3;
 				PRODUCT_BUNDLE_IDENTIFIER = com.innovatorved.sayitflow.tests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_STRICT_CONCURRENCY = complete;
@@ -660,11 +628,11 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 10;
+				CURRENT_PROJECT_VERSION = 11;
 				DEVELOPMENT_TEAM = X7B3MSL8U7;
 				GENERATE_INFOPLIST_FILE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 1.7.2;
+				MARKETING_VERSION = 1.7.3;
 				PRODUCT_BUNDLE_IDENTIFIER = com.innovatorved.sayitflow.tests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_STRICT_CONCURRENCY = complete;

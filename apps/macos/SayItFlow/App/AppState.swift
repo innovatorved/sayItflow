@@ -9,7 +9,6 @@ enum DictationPhase: Equatable {
     case recording
     case transcribing
     case polishing
-    case injecting
     case error(String)
 }
 
@@ -19,16 +18,12 @@ final class AppState: ObservableObject {
 
     @Published var phase: DictationPhase = .idle
     @Published var partialTranscript = ""
-    @Published var hudMessage = ""
     @Published var wordCount: Int
     @Published var showOnboarding = false
     @Published var lastError: SayItFlowError?
     @Published private(set) var permissionStatuses: [PermissionKind: PermissionStatus] = [:]
 
-    var engineReady: Bool { VozEngine.shared.isDownloaded }
-
     let settings = AppSettings.shared
-    let engineSettings = EngineSettings.shared
     private var coordinator: DictationCoordinator?
     private var hotkeyEngine: HotkeyEngine?
     private var permissionMonitorTask: Task<Void, Never>?
@@ -127,9 +122,8 @@ final class AppState: ObservableObject {
                 .joined(separator: ", ")
             let ax = AXIsProcessTrusted()
             let im = CGPreflightListenEventAccess()
-            let tap = Permissions.probeHotkeyTap()
             SessionTrace.log(
-                "Permission statuses: \(summary) (AX=\(ax), IM=\(im), tap=\(tap))",
+                "Permission statuses: \(summary) (AX=\(ax), IM=\(im))",
                 category: "permissions"
             )
         }
@@ -152,35 +146,27 @@ final class AppState: ObservableObject {
             return
         }
 
-        if isHotkeyHealthy {
-            if case .pipeline = lastError { lastError = nil }
-            return
-        }
-
-        hotkeyEngine?.stop()
-        guard Permissions.probeHotkeyTap() else {
-            lastError = .pipeline("Hotkey listener unavailable — grant Input Monitoring")
+        if !ensureHotkeyRunning(errorMessage: "Hotkey listener unavailable — grant Input Monitoring") {
             startPermissionMonitor()
-            return
         }
-        if case .pipeline = lastError { lastError = nil }
-        hotkeyEngine?.start()
     }
 
-    func ensureHotkeyRunning() {
-        guard Permissions.allGranted() else { return }
+    @discardableResult
+    func ensureHotkeyRunning(errorMessage: String = "Hotkey listener unavailable") -> Bool {
+        guard Permissions.allGranted() else { return false }
         if lastError == .permissionsIncomplete { lastError = nil }
         if isHotkeyHealthy {
             if case .pipeline = lastError { lastError = nil }
-            return
+            return true
         }
         hotkeyEngine?.stop()
         guard Permissions.probeHotkeyTap() else {
-            lastError = .pipeline("Hotkey listener unavailable")
-            return
+            lastError = .pipeline(errorMessage)
+            return false
         }
         if case .pipeline = lastError { lastError = nil }
         hotkeyEngine?.start()
+        return true
     }
 
     func stopHotkey() { hotkeyEngine?.stop() }
@@ -216,6 +202,8 @@ final class AppState: ObservableObject {
     }
 
     func shutdown() {
+        permissionMonitorTask?.cancel()
+        permissionMonitorTask = nil
         coordinator?.cancel(reason: "shutdown")
         hotkeyEngine?.stop()
         S1MiniEngine.shared.stopServer()
@@ -228,18 +216,20 @@ final class AppState: ObservableObject {
         UserDefaults.standard.set(wordCount, forKey: "wordCount")
     }
 
-    var statusLabel: String {
-        let granted = permissionStatuses.isEmpty
+    private var arePermissionsGranted: Bool {
+        permissionStatuses.isEmpty
             ? Permissions.allGranted()
             : PermissionsLogic.allGranted(statuses: permissionStatuses)
-        if !granted { return "Permissions needed" }
+    }
+
+    var statusLabel: String {
+        if !arePermissionsGranted { return "Permissions needed" }
         if lastError != nil { return "Error" }
         switch phase {
         case .idle: return "Ready"
         case .recording: return "Listening…"
         case .transcribing: return "Dictating…"
         case .polishing: return "Finishing…"
-        case .injecting: return "Done"
         case .error: return "Error"
         }
     }
@@ -250,15 +240,8 @@ final class AppState: ObservableObject {
 
     var isHotkeyRunning: Bool { hotkeyEngine?.hasLiveTap == true }
     var isHotkeyHealthy: Bool { hotkeyEngine?.tapIsHealthy == true }
-    var hotkeyTapDegraded: Bool {
-        guard let engine = hotkeyEngine else { return false }
-        return engine.hasLiveTap && !engine.tapIsHealthy
-    }
     var permissionsNeedAttention: Bool {
-        let granted = permissionStatuses.isEmpty
-            ? Permissions.allGranted()
-            : PermissionsLogic.allGranted(statuses: permissionStatuses)
-        guard granted else { return true }
+        guard arePermissionsGranted else { return true }
         return hotkeyEngine?.hasLiveTap != true
     }
 }

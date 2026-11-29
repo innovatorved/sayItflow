@@ -7,20 +7,20 @@ final class TranscriptHistoryStoreTests: XCTestCase {
     private var storageURL: URL!
     private var activeStores: [TranscriptHistoryStore] = []
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         storageURL = tempDir.appendingPathComponent("history.json")
         activeStores = []
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         for store in activeStores {
             store.flushSync()
         }
         activeStores.removeAll()
         try? FileManager.default.removeItem(at: tempDir)
-        super.tearDown()
+        try await super.tearDown()
     }
 
     private func makeStore(maxEntries: Int = 500) -> TranscriptHistoryStore {

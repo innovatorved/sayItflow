@@ -72,6 +72,26 @@ enum PermissionStatus: Equatable {
 }
 
 enum Permissions {
+    @MainActor private static var lastTapProbeAt: CFAbsoluteTime = 0
+    @MainActor private static var lastTapProbeResult = false
+    @MainActor private static var lastTapProbeAXTrusted = false
+    private static let tapProbeThrottleSeconds: CFTimeInterval = 10.0
+
+    @MainActor
+    private static func throttledProbeHotkeyTap(axTrusted: Bool) -> Bool {
+        let now = CFAbsoluteTimeGetCurrent()
+        if axTrusted == lastTapProbeAXTrusted,
+           lastTapProbeAt > 0,
+           now - lastTapProbeAt < tapProbeThrottleSeconds {
+            return lastTapProbeResult
+        }
+        let result = probeHotkeyTap()
+        lastTapProbeAt = now
+        lastTapProbeResult = result
+        lastTapProbeAXTrusted = axTrusted
+        return result
+    }
+
     @MainActor
     static func status(for kind: PermissionKind) -> PermissionStatus {
         switch kind {
@@ -91,7 +111,11 @@ enum Permissions {
             }
             return .notDetermined
         case .inputMonitoring:
-            if CGPreflightListenEventAccess() || (AXIsProcessTrusted() && probeHotkeyTap()) {
+            if CGPreflightListenEventAccess() {
+                return .granted
+            }
+            let axTrusted = AXIsProcessTrusted()
+            if axTrusted && throttledProbeHotkeyTap(axTrusted: axTrusted) {
                 return .granted
             }
             if UserDefaults.standard.bool(forKey: "inputMonitoringPromptShown") {

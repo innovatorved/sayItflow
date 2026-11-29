@@ -64,17 +64,19 @@ final class AppSettings: ObservableObject {
     @Published var soundFeedbackEnabled: Bool {
         didSet { persist() }
     }
+    @Published var selectedLanguage: String {
+        didSet { UserDefaults.standard.set(selectedLanguage, forKey: "sayitflow.voz.language") }
+    }
+
+    var sttModelName: String { "Desert Ant Voz" }
 
     private init() {
         let defaults = UserDefaults.standard
         hotkeyMode = HotkeyMode(rawValue: defaults.string(forKey: "hotkeyMode") ?? "") ?? .holdSpace
-        if #available(macOS 13.0, *) {
-            launchAtLogin = SMAppService.mainApp.status == .enabled
-        } else {
-            launchAtLogin = defaults.bool(forKey: "launchAtLogin")
-        }
+        launchAtLogin = SMAppService.mainApp.status == .enabled
         vocabularyText = VocabularyStore.load().terms.joined(separator: ", ")
         soundFeedbackEnabled = defaults.object(forKey: "soundFeedbackEnabled") as? Bool ?? true
+        selectedLanguage = defaults.string(forKey: "sayitflow.voz.language") ?? "en"
     }
 
     private func persist() {

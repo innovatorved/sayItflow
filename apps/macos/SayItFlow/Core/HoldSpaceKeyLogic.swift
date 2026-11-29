@@ -42,7 +42,6 @@ struct HoldSpaceKeyLogic: Sendable {
         isDictating: Bool
     ) -> KeyUpResult {
         let activated = holdActivated
-        let downAt = spaceDownAt
         spaceDownAt = nil
         holdActivated = false
 
@@ -50,10 +49,7 @@ struct HoldSpaceKeyLogic: Sendable {
         // `isDictating` alone let a release that raced the activation timer be
         // swallowed, starting a session with no matching end.
         if activated || isDictating {
-            return KeyUpResult(consume: true, endDictation: activated || isDictating)
-        }
-        if let downAt, now - downAt < Self.holdThresholdSeconds {
-            return KeyUpResult(consume: false, endDictation: false)
+            return KeyUpResult(consume: true, endDictation: true)
         }
         return KeyUpResult(consume: false, endDictation: false)
     }

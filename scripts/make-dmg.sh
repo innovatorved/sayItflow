@@ -16,7 +16,7 @@ echo "==> Build SayItFlow.app"
 cd "$ROOT/apps/macos"
 xcodebuild -scheme "$SCHEME" -configuration "$CONFIG" -destination 'platform=macOS,arch=arm64' ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO build
 
-BUILT_DIR="$(xcodebuild -scheme "$SCHEME" -configuration "$CONFIG" -showBuildSettings 2>/dev/null | awk -F' = ' '/BUILT_PRODUCTS_DIR/ {print $2; exit}')"
+BUILT_DIR="$(xcodebuild -scheme "$SCHEME" -configuration "$CONFIG" -destination 'platform=macOS,arch=arm64' ARCHS=arm64 ONLY_ACTIVE_ARCH=YES -showBuildSettings 2>/dev/null | awk -F' = ' '/^[[:space:]]*BUILT_PRODUCTS_DIR = / {print $2; exit}')"
 APP="$BUILT_DIR/SayItFlow.app"
 if [[ ! -d "$APP" ]]; then
   echo "ERROR: SayItFlow.app not found at $APP after build" >&2
@@ -25,22 +25,29 @@ fi
 
 if [[ -n "${SIGN_IDENTITY:-}" ]]; then
   echo "==> Code sign (SIGN_IDENTITY set)"
-  chmod +x "$ROOT/scripts/codesign-app.sh"
   NOTARIZE="${NOTARIZE:-0}" "$ROOT/scripts/codesign-app.sh" "$APP"
 else
-  AUTO_IDENTITY="$(security find-identity -v -p codesigning 2>/dev/null | sed -n 's/.*"\(Developer ID Application:[^"]*\)".*/\1/p; s/.*"\(Apple Development:[^"]*\)".*/\1/p' | head -n 1)"
+  IDENTITIES="$(security find-identity -v -p codesigning 2>/dev/null || true)"
+  AUTO_IDENTITY="$(printf '%s\n' "$IDENTITIES" | sed -n 's/.*"\(Developer ID Application:[^"]*\)".*/\1/p' | head -n 1)"
+  if [[ -z "$AUTO_IDENTITY" ]]; then
+    AUTO_IDENTITY="$(printf '%s\n' "$IDENTITIES" | sed -n 's/.*"\(Apple Development:[^"]*\)".*/\1/p' | head -n 1)"
+  fi
   ENTITLEMENTS="$ROOT/apps/macos/SayItFlow/SayItFlow.entitlements"
-  if [[ -n "$AUTO_IDENTITY" ]]; then
+  if [[ "$AUTO_IDENTITY" == "Developer ID Application:"* ]]; then
     echo "==> Code sign with $AUTO_IDENTITY"
-    codesign --force --deep --entitlements "$ENTITLEMENTS" --sign "$AUTO_IDENTITY" "$APP"
+    codesign --force --options runtime --timestamp --entitlements "$ENTITLEMENTS" --sign "$AUTO_IDENTITY" "$APP"
+  elif [[ -n "$AUTO_IDENTITY" ]]; then
+    echo "==> Code sign with $AUTO_IDENTITY"
+    codesign --force --entitlements "$ENTITLEMENTS" --sign "$AUTO_IDENTITY" "$APP"
   else
     echo "==> Ad-hoc sign app"
-    codesign --force --deep --entitlements "$ENTITLEMENTS" --sign - "$APP"
+    codesign --force --entitlements "$ENTITLEMENTS" --sign - "$APP"
   fi
   codesign --verify --deep --strict "$APP"
 fi
 
 echo "==> Create DMG"
+trap 'rm -rf "$STAGING"' EXIT
 rm -rf "$STAGING" "$DMG"
 mkdir -p "$STAGING"
 ditto "$APP" "$STAGING/SayItFlow.app"

@@ -28,7 +28,7 @@ enum SetupStep: Int, CaseIterable, Identifiable {
         case .accessibility: PermissionKind.accessibility.detail
         case .inputMonitoring: PermissionKind.inputMonitoring.detail
         case .verifyHotkey: "Confirm global push-to-talk is ready."
-        case .tryDictation: "Hold Spacebar, speak, then release."
+        case .tryDictation: "Hold your push-to-talk shortcut, speak, then release."
         }
     }
 

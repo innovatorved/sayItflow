@@ -98,14 +98,8 @@ enum MenuBarIconRenderer {
     private static let barSpacing: CGFloat = 1.25
     private static let cornerRadius: CGFloat = 1.5
 
-    @MainActor
-    static func icon(for appState: AppState) -> NSImage {
-        _ = appState
-        return templateIcon
-    }
-
     /// Single monochrome template — AppKit tints black/white for light/dark menu bar chrome.
-    private static let templateIcon: NSImage = {
+    static let templateIcon: NSImage = {
         let image = NSImage(size: pointSize, flipped: true) { rect in
             NSColor.clear.setFill()
             rect.fill()

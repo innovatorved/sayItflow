@@ -6,20 +6,7 @@ import SwiftUI
 enum DesignTokens {
     // MARK: - Monochrome Palette
 
-    static let black = Color(hex: 0x000000)
-    static let white = Color(hex: 0xffffff)
-
-    static let neutral50  = Color(hex: 0xfafafa)
-    static let neutral100 = Color(hex: 0xf5f5f5)
-    static let neutral200 = Color(hex: 0xe5e5e5)
-    static let neutral300 = Color(hex: 0xd4d4d4)
-    static let neutral400 = Color(hex: 0xa3a3a3)
     static let neutral500 = Color(hex: 0x737373)
-    static let neutral600 = Color(hex: 0x525252)
-    static let neutral700 = Color(hex: 0x404040)
-    static let neutral800 = Color(hex: 0x262626)
-    static let neutral900 = Color(hex: 0x171717)
-    static let neutral950 = Color(hex: 0x0a0a0a)
 
     // MARK: - Surfaces & Canvas (Adaptive Light/Dark)
 
@@ -65,13 +52,6 @@ enum DesignTokens {
         })
     }
 
-    /// Hover border. #525252 dark, #a1a1a1 light.
-    static var borderHover: Color {
-        Color(nsColor: NSColor(name: nil) { appearance in
-            appearance.isDark ? NSColor(hex: 0x525252) : NSColor(hex: 0xa1a1a1)
-        })
-    }
-
     // MARK: - Typography Contrast Hierarchy
 
     /// Primary text. Pure white in dark, #0a0a0a in light.
@@ -95,7 +75,6 @@ enum DesignTokens {
 
     /// Ved Gupta signature selection blue.
     static let selection = Color(hex: 0x47a3f3)
-    static let selectionForeground = Color(hex: 0xfefefe)
 
     // MARK: - Semantic Soft Tints (Badges & State)
 
@@ -131,7 +110,6 @@ enum DesignTokens {
     static var dangerBorder: Color {
         Color(nsColor: NSColor(name: nil) { $0.isDark ? NSColor(hex: 0x7f1d1d) : NSColor(hex: 0xfecaca) })
     }
-    static let dangerSolid = Color(hex: 0xdc2626)
 
     // Info (Blue)
     static var infoFg: Color {
@@ -150,18 +128,12 @@ enum DesignTokens {
     static let radiusMd: CGFloat = 6
     static let radiusLg: CGFloat = 8
     static let radiusXl: CGFloat = 12
-    static let radiusFull: CGFloat = 9999
 
-
-    static let displayFontSize: CGFloat = 24
     static let baseFontSize: CGFloat = 13
-    static let sectionLabelSize: CGFloat = 11
-    static var statValueFont: Font { .system(size: 20, weight: .semibold, design: .monospaced) }
 
     // Typography tokens
     static let trackingTighter: CGFloat = -0.6
     static let trackingTight: CGFloat = -0.3
-    static let trackingNormal: CGFloat = 0
     static let trackingLoose: CGFloat = 0.8
 
     static func fontDisplay(size: CGFloat, weight: Font.Weight = .semibold) -> Font {
@@ -172,11 +144,8 @@ enum DesignTokens {
         .system(size: size, weight: weight, design: .monospaced)
     }
 
-    static let spaceXs: CGFloat = 4
-    static let spaceSm: CGFloat = 8
     static let spaceMd: CGFloat = 12
     static let spaceLg: CGFloat = 16
-    static let spaceXl: CGFloat = 24
 
     // MARK: - Motion
 
@@ -224,13 +193,14 @@ extension NSAppearance {
 /// Inverted monochrome primary button: black on white in dark mode, white on black in light mode.
 struct MonochromePrimaryButtonStyle: ButtonStyle {
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.isEnabled) private var isEnabled
     var isCompact: Bool = false
 
     func makeBody(configuration: Configuration) -> some View {
         let isDark = colorScheme == .dark
         let bg = isDark ? Color.white : Color.black
         let fg = isDark ? Color.black : Color.white
-        let pressedOpacity = configuration.isPressed ? 0.8 : 1.0
+        let pressedOpacity = (configuration.isPressed && isEnabled) ? 0.8 : 1.0
 
         configuration.label
             .font(.system(size: isCompact ? 12 : 13, weight: .medium))
@@ -239,7 +209,8 @@ struct MonochromePrimaryButtonStyle: ButtonStyle {
             .padding(.horizontal, isCompact ? 12 : 16)
             .frame(height: isCompact ? 28 : 34)
             .background(bg.opacity(pressedOpacity), in: RoundedRectangle(cornerRadius: DesignTokens.radiusMd))
-            .scaleEffect(configuration.isPressed ? 0.98 : 1.0)
+            .opacity(isEnabled ? 1.0 : 0.35)
+            .scaleEffect((configuration.isPressed && isEnabled) ? 0.98 : 1.0)
             .animation(.easeOut(duration: 0.1), value: configuration.isPressed)
     }
 }
@@ -247,6 +218,7 @@ struct MonochromePrimaryButtonStyle: ButtonStyle {
 /// 1px crisp outline button.
 struct MonochromeOutlineButtonStyle: ButtonStyle {
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.isEnabled) private var isEnabled
     var isCompact: Bool = false
 
     func makeBody(configuration: Configuration) -> some View {
@@ -257,14 +229,15 @@ struct MonochromeOutlineButtonStyle: ButtonStyle {
             .padding(.horizontal, isCompact ? 12 : 16)
             .frame(height: isCompact ? 28 : 34)
             .background(
-                configuration.isPressed ? DesignTokens.surfaceSubtle : DesignTokens.surface,
+                (configuration.isPressed && isEnabled) ? DesignTokens.surfaceSubtle : DesignTokens.surface,
                 in: RoundedRectangle(cornerRadius: DesignTokens.radiusMd)
             )
             .overlay(
                 RoundedRectangle(cornerRadius: DesignTokens.radiusMd)
                     .stroke(DesignTokens.borderPrimary, lineWidth: 1)
             )
-            .scaleEffect(configuration.isPressed ? 0.98 : 1.0)
+            .opacity(isEnabled ? 1.0 : 0.45)
+            .scaleEffect((configuration.isPressed && isEnabled) ? 0.98 : 1.0)
             .animation(.easeOut(duration: 0.1), value: configuration.isPressed)
     }
 }

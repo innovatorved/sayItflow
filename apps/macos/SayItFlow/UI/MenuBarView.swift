@@ -119,7 +119,7 @@ struct MenuBarView: View {
 
     private var permissionAlertRow: some View {
         Button {
-            appState.openDashboard(section: .permissions)
+            appState.openDashboard(section: .status)
         } label: {
             HStack(spacing: 10) {
                 Image(systemName: "exclamationmark.shield.fill")
@@ -189,8 +189,9 @@ struct MenuBarView: View {
     }
 
     private var footerText: String {
-        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0"
-        return "v\(version) · \(appState.wordCount)w"
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.7.3"
+        let words = max(appState.wordCount, history.totalWords)
+        return "v\(version) · \(words)w"
     }
 }
 
@@ -205,7 +206,7 @@ private struct StatusOrb: View {
         if needsAttention { return DesignTokens.warningFg }
         switch phase {
         case .recording: return DesignTokens.successFg
-        case .transcribing, .polishing, .injecting: return DesignTokens.selection
+        case .transcribing, .polishing: return DesignTokens.selection
         case .error: return DesignTokens.dangerFg
         default: return DesignTokens.textMuted
         }
@@ -213,7 +214,7 @@ private struct StatusOrb: View {
 
     private var isActive: Bool {
         switch phase {
-        case .recording, .transcribing, .polishing, .injecting: true
+        case .recording, .transcribing, .polishing: true
         default: false
         }
     }

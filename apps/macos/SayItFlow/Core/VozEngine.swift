@@ -13,9 +13,6 @@ final class VozEngine: ObservableObject {
     @Published private(set) var isDownloaded: Bool = false
     @Published private(set) var isDownloading: Bool = false
     @Published private(set) var downloadProgress: Double = 0
-    @Published private(set) var isReady: Bool = false
-    @Published private(set) var lastRealtimeFactor: Double = 0
-    @Published private(set) var lastTranscriptionDuration: TimeInterval = 0
     @Published private(set) var lastError: String?
 
     private var vozInstance: Voz?
@@ -59,8 +56,6 @@ final class VozEngine: ObservableObject {
         Language(code: "mt", name: "Maltese (Malti)")
     ]
 
-    public static let supportedLanguages: [String] = supportedLanguageOptions.map(\.code)
-
     private init() {
         refreshStatus()
     }
@@ -72,9 +67,6 @@ final class VozEngine: ObservableObject {
         #else
         isDownloaded = false
         #endif
-        if isDownloaded && vozInstance != nil {
-            isReady = true
-        }
     }
 
     /// Pre-download the Voz Core ML model weights (467 MB) into the local cache.
@@ -95,14 +87,15 @@ final class VozEngine: ObservableObject {
             isDownloaded = true
             isDownloading = false
             downloadProgress = 1.0
-            // Warm up immediately after download
-            try await warmUp()
         } catch {
             isDownloading = false
             downloadProgress = 0
             lastError = error.localizedDescription
             throw error
         }
+
+        // Warm up after download without rolling back downloadProgress if warm-up fails
+        try await warmUp()
     }
 
     /// Warms up and compiles the Core ML Neural Engine graph for Voz.
@@ -124,7 +117,6 @@ final class VozEngine: ObservableObject {
                 #if canImport(CoreML)
                 let voz = try await Voz()
                 self.vozInstance = voz
-                self.isReady = true
                 self.resetIdleTimer()
                 AppLogger.dictation.notice("VozEngine: Voz model initialized successfully on Neural Engine.")
                 #endif
@@ -153,8 +145,6 @@ final class VozEngine: ObservableObject {
         }
 
         let result = try await voz.transcribe(samples: samples, sampleRate: sampleRate)
-        self.lastRealtimeFactor = result.realtimeFactor
-        self.lastTranscriptionDuration = result.processingTime
         resetIdleTimer()
         return result
         #else
@@ -169,7 +159,7 @@ final class VozEngine: ObservableObject {
         idleUnloadTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(Self.idleTimeoutSeconds * 1_000_000_000))
             guard !Task.isCancelled else { return }
-            await self?.unloadModel()
+            self?.unloadModel()
         }
     }
 
@@ -177,7 +167,6 @@ final class VozEngine: ObservableObject {
     func unloadModel() {
         guard vozInstance != nil else { return }
         vozInstance = nil
-        isReady = false
         idleUnloadTask?.cancel()
         idleUnloadTask = nil
         AppLogger.dictation.notice("VozEngine: model unloaded after idle timeout")

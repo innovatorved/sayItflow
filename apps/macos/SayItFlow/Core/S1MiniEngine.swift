@@ -145,25 +145,14 @@ public enum S1Context: String, CaseIterable, Identifiable, Sendable {
 public final class S1MiniEngine: ObservableObject {
     public static let shared = S1MiniEngine()
 
-    // MARK: - Configuration Constants
-
-    public static let modelName = "S1-mini"
-    public static let modelAuthor = "Superwhisper"
-    public static let licenseType = "Apache 2.0 (with name retention)"
-    public static let modelSizeMB = 462
-
     // MARK: - Published State
 
     @Published public private(set) var isDownloaded: Bool = false
     @Published public private(set) var isDownloading: Bool = false
     @Published public private(set) var downloadProgress: Double = 0.0
     @Published public private(set) var lastError: String?
-    @Published public private(set) var lastLatencyMs: Double = 0.0
-    @Published public private(set) var isModelLoaded: Bool = false
 
-    /// Backward-compatible alias for `isModelLoaded`.
-    public var isServerRunning: Bool { isModelLoaded }
-
+    private var isModelLoaded: Bool = false
     private var isWarmingUp: Bool = false
     private var idleUnloadTask: Task<Void, Never>?
     private static let idleUnloadSeconds: TimeInterval = 120
@@ -264,19 +253,6 @@ public final class S1MiniEngine: ObservableObject {
         }
 
         refreshStatus()
-        setupLifecycleObservers()
-    }
-
-    private func setupLifecycleObservers() {
-        NotificationCenter.default.addObserver(
-            forName: NSApplication.willTerminateNotification,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.stopServer()
-            }
-        }
     }
 
     // MARK: - Status & Model Management
@@ -448,22 +424,15 @@ public final class S1MiniEngine: ObservableObject {
             return ""
         }
 
-        let start = CFAbsoluteTimeGetCurrent()
-
         if isDownloaded {
             if let output = await runInProcessInference(rawText: trimmed, contextOverride: contextOverride) {
-                let elapsed = (CFAbsoluteTimeGetCurrent() - start) * 1000.0
-                lastLatencyMs = elapsed
                 resetIdleUnloadTimer()
                 return output
             }
         }
 
         // Fallback: instant Swift speech normalizer (removes disfluencies, fixes casing/punctuation)
-        let fallbackPolished = ruleBasedNormalize(trimmed)
-        let elapsed = (CFAbsoluteTimeGetCurrent() - start) * 1000.0
-        lastLatencyMs = elapsed
-        return fallbackPolished
+        return ruleBasedNormalize(trimmed)
     }
 
     // MARK: - Prompt Formatting
@@ -515,8 +484,8 @@ public final class S1MiniEngine: ObservableObject {
                 return nil
             }
 
-            let cleaned = cleanModelOutput(result.text, input: rawText)
-            let guardStructure: PolishStructure = (model == .s1Mini && structure == .lists) ? .lists : .prose
+            let cleaned = cleanModelOutput(result.text)
+            let guardStructure: S1Structure = (model == .s1Mini && structure == .lists) ? .lists : .prose
             if !cleaned.isEmpty, PolishOutputGuard.shouldApplyPolishResult(
                 raw: rawText,
                 polished: cleaned,
@@ -532,7 +501,7 @@ public final class S1MiniEngine: ObservableObject {
         return nil
     }
 
-    nonisolated private func cleanModelOutput(_ raw: String, input: String) -> String {
+    nonisolated private func cleanModelOutput(_ raw: String) -> String {
         var output = raw.trimmingCharacters(in: .whitespacesAndNewlines)
 
         // Drop any residual think tags
@@ -551,19 +520,12 @@ public final class S1MiniEngine: ObservableObject {
         output = output.replacingOccurrences(of: "<|im_end|>", with: "")
         output = output.replacingOccurrences(of: "<|endoftext|>", with: "")
         output = output.replacingOccurrences(of: "<|startoftext|>", with: "")
-        output = output.trimmingCharacters(in: .whitespacesAndNewlines)
-
-        // If the model produced empty text and input was not filler-only, return fallback
-        if output.isEmpty && !isFillerOnly(input) {
-            return ruleBasedNormalize(input)
-        }
-
-        return output
+        return output.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     // MARK: - Rule-Based Speech Normalizer
 
-    nonisolated(unsafe) private static let fillerRegexes: [NSRegularExpression] = {
+    nonisolated private static let fillerRegexes: [NSRegularExpression] = {
         let patterns = [
             "\\b(um|uh|erm|ah)\\b,?\\s*",
             "\\b(like)\\b(?=\\s+like\\b)",
@@ -574,7 +536,7 @@ public final class S1MiniEngine: ObservableObject {
         }
     }()
 
-    nonisolated(unsafe) private static let stutterRegex: NSRegularExpression? = {
+    nonisolated private static let stutterRegex: NSRegularExpression? = {
         try? NSRegularExpression(pattern: "\\b([A-Za-z]+)\\s+\\1\\b", options: .caseInsensitive)
     }()
 

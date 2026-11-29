@@ -4,16 +4,12 @@ import Foundation
 
 enum TextInjectionError: Error, LocalizedError, Equatable {
     case accessibilityDenied
-    case noFocusedElement
     case insertionFailed
-    case pasteFailed
 
     var errorDescription: String? {
         switch self {
         case .accessibilityDenied: "Accessibility permission required for text injection"
-        case .noFocusedElement: "No focused text field found"
         case .insertionFailed: "Could not insert text — copied to clipboard"
-        case .pasteFailed: "Could not paste text — copied to clipboard"
         }
     }
 }
@@ -44,7 +40,7 @@ struct TextInjector {
         }
 
         if options.preferPaste {
-            if insertViaPaste(text, targetPID: options.pinnedPID) {
+            if insertViaPaste(text) {
                 SessionTrace.log("Injected via preferPaste successfully", category: "injection")
                 return
             }
@@ -55,20 +51,22 @@ struct TextInjector {
             return
         }
 
-        // Accessibility failed or not supported in this app — try Cmd+V paste
-        if activatePinnedApp(pid: options.pinnedPID) {
-            usleep(25_000)
-        }
-        if insertViaPaste(text, targetPID: options.pinnedPID) {
-            SessionTrace.log("Injected via paste fallback successfully", category: "injection")
-            return
+        // Accessibility failed or not supported in this app — try Cmd+V paste (unless preferPaste already tried it)
+        if !options.preferPaste {
+            if activatePinnedApp(pid: options.pinnedPID) {
+                usleep(25_000)
+            }
+            if insertViaPaste(text) {
+                SessionTrace.log("Injected via paste fallback successfully", category: "injection")
+                return
+            }
         }
 
         // Paste fallback failed — try simulated typing
         if activatePinnedApp(pid: options.pinnedPID) {
             usleep(20_000)
         }
-        if KeystrokeEmitter.typeText(text, targetPID: options.pinnedPID) {
+        if KeystrokeEmitter.typeText(text) {
             SessionTrace.log("Injected via KeystrokeEmitter typing successfully", category: "injection")
             return
         }
@@ -87,7 +85,7 @@ struct TextInjector {
             return false
         }
         let app = NSRunningApplication(processIdentifier: pid)
-        app?.activate(options: [.activateIgnoringOtherApps])
+        app?.activate()
         return true
     }
 
@@ -106,17 +104,9 @@ struct TextInjector {
 
     private func smartSpacedText(_ text: String, for element: AXUIElement) -> String {
         guard let first = text.first, !first.isWhitespace else { return text }
-        var rangeRef: CFTypeRef?
-        var valueRef: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, kAXSelectedTextRangeAttribute as CFString, &rangeRef) == .success,
-              let rangeVal = rangeRef, CFGetTypeID(rangeVal) == AXValueGetTypeID(),
-              AXUIElementCopyAttributeValue(element, kAXValueAttribute as CFString, &valueRef) == .success,
-              let existing = valueRef as? String else {
-            return text
-        }
-        var cfRange = CFRange()
-        guard AXValueGetValue(unsafeBitCast(rangeVal, to: AXValue.self), .cfRange, &cfRange),
-              cfRange.location > 0 else {
+        guard let cfRange = readSelectedRange(element),
+              cfRange.location > 0,
+              let existing = readStringValue(element) else {
             return text
         }
         let utf16 = existing.utf16
@@ -209,14 +199,14 @@ struct TextInjector {
             return nil
         }
         var cfRange = CFRange()
-        guard AXValueGetValue(unsafeBitCast(rangeVal, to: AXValue.self), .cfRange, &cfRange) else {
+        guard AXValueGetValue(unsafeDowncast(rangeVal, to: AXValue.self), .cfRange, &cfRange) else {
             return nil
         }
         return cfRange
     }
 
-    private func insertViaPaste(_ text: String, targetPID: pid_t?) -> Bool {
-        PasteboardRescue.paste(text, targetPID: targetPID)
+    private func insertViaPaste(_ text: String) -> Bool {
+        PasteboardRescue.paste(text)
     }
 
     private func copyWithNotification(_ text: String) {

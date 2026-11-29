@@ -4,32 +4,23 @@ import CoreGraphics
 import Foundation
 
 enum AXHelpers {
+    private static let textRoles: Set<String> = [
+        kAXTextFieldRole as String,
+        kAXTextAreaRole as String,
+        kAXComboBoxRole as String,
+        "AXEditableText",
+        "AXSearchField",
+    ]
+
     static func uiElement(from ref: CFTypeRef) -> AXUIElement? {
         guard CFGetTypeID(ref) == AXUIElementGetTypeID() else { return nil }
-        return unsafeBitCast(ref, to: AXUIElement.self)
-    }
-
-    static func cgRect(from ref: CFTypeRef) -> CGRect? {
-        guard CFGetTypeID(ref) == AXValueGetTypeID() else { return nil }
-        let value = unsafeBitCast(ref, to: AXValue.self)
-        var rect = CGRect.zero
-        guard AXValueGetValue(value, .cgRect, &rect) else { return nil }
-        return rect
+        return unsafeDowncast(ref, to: AXUIElement.self)
     }
 
     static func processID(of element: AXUIElement) -> pid_t? {
         var pid: pid_t = 0
         guard AXUIElementGetPid(element, &pid) == .success else { return nil }
         return pid
-    }
-
-    static func bundleIdentifier(forPID pid: pid_t) -> String? {
-        NSRunningApplication(processIdentifier: pid)?.bundleIdentifier
-    }
-
-    static func bundleIdentifier(of element: AXUIElement) -> String? {
-        guard let pid = processID(of: element) else { return nil }
-        return bundleIdentifier(forPID: pid)
     }
 
     static func role(of element: AXUIElement) -> String? {
@@ -44,15 +35,6 @@ enum AXHelpers {
 
     static func isTextInputElement(_ element: AXUIElement) -> Bool {
         guard let role = role(of: element) else { return false }
-        let textRoles: Set<String> = [
-            kAXTextFieldRole as String,
-            kAXTextAreaRole as String,
-            kAXComboBoxRole as String,
-            "AXTextArea",
-            "AXTextField",
-            "AXEditableText",
-            "AXSearchField",
-        ]
         if textRoles.contains(role) { return true }
 
         var editableRef: CFTypeRef?
@@ -86,7 +68,7 @@ enum AXFocusResolver {
             if let element = copyFocused(from: appElement) {
                 AXUIElementSetMessagingTimeout(element, 0.025)
                 diagnostics.appScopedRole = AXHelpers.role(of: element)
-                if AXHelpers.isTextInputElement(element) || canInsertText(into: element) {
+                if canInsertText(into: element) {
                     return element
                 }
             }
@@ -110,7 +92,7 @@ enum AXFocusResolver {
                     return nil
                 }
                 diagnostics.systemWideRole = AXHelpers.role(of: element)
-                if AXHelpers.isTextInputElement(element) || canInsertText(into: element) {
+                if canInsertText(into: element) {
                     return element
                 }
             }

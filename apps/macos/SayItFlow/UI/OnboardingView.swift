@@ -144,20 +144,6 @@ struct OnboardingView: View {
             }
 
             Spacer()
-
-            // System Specs Badge Card
-            VStack(alignment: .leading, spacing: 8) {
-                Text("ARCHITECTURE")
-                    .font(DesignTokens.fontMono(size: 10, weight: .medium))
-                    .tracking(DesignTokens.trackingLoose)
-                    .foregroundStyle(DesignTokens.textMuted)
-
-                specItem(label: "MODEL", value: "Desert Ant Voz")
-                specItem(label: "COMPUTE", value: "Apple Neural Engine")
-                specItem(label: "WEIGHTS", value: "467 MB Core ML")
-                specItem(label: "PRIVACY", value: "100% Offline")
-            }
-            .monochromeSubCard(radius: DesignTokens.radiusMd, padding: 12)
         }
         .padding(18)
     }
@@ -198,18 +184,6 @@ struct OnboardingView: View {
         .padding(.vertical, 3)
     }
 
-    private func specItem(label: String, value: String) -> some View {
-        HStack {
-            Text(label)
-                .font(DesignTokens.fontMono(size: 10))
-                .foregroundStyle(DesignTokens.textMuted)
-            Spacer()
-            Text(value)
-                .font(DesignTokens.fontMono(size: 10, weight: .medium))
-                .foregroundStyle(DesignTokens.textSecondary)
-        }
-    }
-
     // MARK: - Step Header
 
     private var stepHeader: some View {
@@ -219,7 +193,7 @@ struct OnboardingView: View {
                 .tracking(DesignTokens.trackingTighter)
                 .foregroundStyle(DesignTokens.textPrimary)
 
-            Text(step.subtitle)
+            Text(step == .tryDictation ? "\(settings.hotkeyMode.holdInstruction), speak, then release." : step.subtitle)
                 .font(.system(size: 13))
                 .foregroundStyle(DesignTokens.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -471,20 +445,32 @@ struct OnboardingView: View {
                             .stroke(DesignTokens.borderSubtle, lineWidth: 1)
                     )
 
-                TextEditor(text: $demoText)
-                    .font(.system(size: 13))
-                    .frame(minHeight: 110)
-                    .padding(8)
-                    .background(DesignTokens.surfaceSubtle, in: RoundedRectangle(cornerRadius: DesignTokens.radiusMd))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: DesignTokens.radiusMd)
-                            .stroke(DesignTokens.borderPrimary, lineWidth: 1)
-                    )
-                    .onChange(of: demoText) { _, newText in
-                        if !newText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                            hasCompletedDemoDictation = true
+                ZStack(alignment: .topLeading) {
+                    TextEditor(text: $demoText)
+                        .scrollContentBackground(.hidden)
+                        .font(.system(size: 13))
+                        .frame(minHeight: 110)
+                        .padding(8)
+                        .onChange(of: demoText) { _, newText in
+                            if !newText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                hasCompletedDemoDictation = true
+                            }
                         }
+
+                    if demoText.isEmpty {
+                        Text("Your dictated text will appear here…")
+                            .font(.system(size: 13))
+                            .foregroundStyle(DesignTokens.textMuted)
+                            .padding(.horizontal, 13)
+                            .padding(.vertical, 10)
+                            .allowsHitTesting(false)
                     }
+                }
+                .background(DesignTokens.surfaceSubtle, in: RoundedRectangle(cornerRadius: DesignTokens.radiusMd))
+                .overlay(
+                    RoundedRectangle(cornerRadius: DesignTokens.radiusMd)
+                        .stroke(DesignTokens.borderPrimary, lineWidth: 1)
+                )
 
                 HStack {
                     Text("Try speaking: \"Hello world, this is SayItFlow.\"")

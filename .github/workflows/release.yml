@@ -46,7 +46,6 @@ jobs:
 
       - name: Build DMG
         run: |
-          chmod +x scripts/make-dmg.sh
           ./scripts/make-dmg.sh
 
       - name: Verify DMG & Generate SHA-256
@@ -58,7 +57,12 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          set -euo pipefail
           TAG="${{ inputs.tag || github.ref_name }}"
+          if [[ ! "$TAG" =~ ^v[0-9] ]]; then
+            echo "ERROR: Refusing to release invalid tag '$TAG'. Provide a v* tag (e.g. v1.8.0)." >&2
+            exit 1
+          fi
           echo "Publishing release for $TAG"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" build/SayItFlow.dmg build/SayItFlow.dmg.sha256 --clobber
@@ -79,6 +83,10 @@ jobs:
           fi
 
           TAG="${{ inputs.tag || github.ref_name }}"
+          if [[ ! "$TAG" =~ ^v[0-9] ]]; then
+            echo "ERROR: Refusing to sync cask for invalid tag '$TAG'." >&2
+            exit 1
+          fi
           TAP_DIR="$RUNNER_TEMP/homebrew-tap"
 
           git clone "https://x-access-token:${TAP_TOKEN}@github.com/innovatorved/homebrew-tap.git" "$TAP_DIR"

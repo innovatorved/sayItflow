@@ -67,6 +67,37 @@ final class HotkeyEngine: @unchecked Sendable {
         }
     }
 
+    deinit {
+        spaceReRegisterWorkItem?.cancel()
+        holdActivationWorkItem?.cancel()
+        struct CleanupPayload: @unchecked Sendable {
+            let carbonHandler: EventHandlerRef?
+            let carbonHotKey: EventHotKeyRef?
+            let monitors: [Any]
+        }
+        let payload = CleanupPayload(
+            carbonHandler: carbonEventHandlerRef,
+            carbonHotKey: carbonSpaceHotKeyRef,
+            monitors: [localKeyDownMonitor, localKeyUpMonitor, localFlagsMonitor].compactMap { $0 }
+        )
+        let cleanupMain: @Sendable () -> Void = {
+            for monitor in payload.monitors {
+                NSEvent.removeMonitor(monitor)
+            }
+            if let carbonHotKey = payload.carbonHotKey {
+                UnregisterEventHotKey(carbonHotKey)
+            }
+            if let carbonHandler = payload.carbonHandler {
+                RemoveEventHandler(carbonHandler)
+            }
+        }
+        if Thread.isMainThread {
+            cleanupMain()
+        } else {
+            DispatchQueue.main.async(execute: cleanupMain)
+        }
+    }
+
     /// True only when the initial Space press was passed through to the target app before the 0.25s threshold.
     /// When Carbon RegisterEventHotKey is active, WindowServer swallows the initial Space press, so no Backspace is needed.
     var didPassThroughInitialSpace: Bool {
@@ -162,6 +193,7 @@ final class HotkeyEngine: @unchecked Sendable {
                 }
                 if let tap = self.eventTap {
                     CGEvent.tapEnable(tap: tap, enable: false)
+                    CFMachPortInvalidate(tap)
                 }
                 self.stateLock.lock()
                 self.runLoopSource = nil
@@ -428,7 +460,7 @@ final class HotkeyEngine: @unchecked Sendable {
         }
         let required = nsFlags(from: shortcut.carbonModifiers)
         let flags = event.modifierFlags
-        let modifiersMatch = required.isSubset(of: flags) || flags.contains(required)
+        let modifiersMatch = flags.contains(required)
         let keyMatch = Int(key.rawValue) == Int(event.keyCode)
 
         switch event.type {
@@ -461,6 +493,7 @@ final class HotkeyEngine: @unchecked Sendable {
             }
             if let currentTap = eventTap {
                 CGEvent.tapEnable(tap: currentTap, enable: false)
+                CFMachPortInvalidate(currentTap)
                 eventTap = nil
             }
             tapRunLoop = nil
@@ -708,9 +741,12 @@ final class HotkeyEngine: @unchecked Sendable {
     @discardableResult
     private func beginPress() -> Bool {
         stateLock.lock()
-        defer { stateLock.unlock() }
-        guard !isKeyDown else { return true }
+        guard !isKeyDown else {
+            stateLock.unlock()
+            return true
+        }
         isKeyDown = true
+        stateLock.unlock()
         handler(.pressStarted)
         return true
     }
@@ -718,9 +754,12 @@ final class HotkeyEngine: @unchecked Sendable {
     @discardableResult
     private func endPress() -> Bool {
         stateLock.lock()
-        defer { stateLock.unlock() }
-        guard isKeyDown else { return false }
+        guard isKeyDown else {
+            stateLock.unlock()
+            return false
+        }
         isKeyDown = false
+        stateLock.unlock()
         handler(.pressEnded)
         return true
     }

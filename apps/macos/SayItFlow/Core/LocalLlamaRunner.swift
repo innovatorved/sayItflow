@@ -46,10 +46,6 @@ actor LocalLlamaRunner {
     private let contextSize: UInt32 = 2048
     private let batchSize: UInt32 = 512
 
-    var isLoaded: Bool {
-        model != nil && context != nil
-    }
-
     var currentModelPath: String? {
         loadedModelPath
     }
@@ -161,7 +157,10 @@ actor LocalLlamaRunner {
         let limit = max(1, min(maxTokens, Int(contextSize) - tokens.count - 4))
         var hitLimit = true
 
-        let maxStopBytes = stopSequences.map(\.utf8.count).max() ?? 0
+        let stopByteSequences = stopSequences.compactMap { seq -> [UInt8]? in
+            let bytes = Array(seq.utf8)
+            return bytes.isEmpty ? nil : bytes
+        }
         for _ in 0..<limit {
             var nextToken = llama_sampler_sample(sampler, ctx, -1)
 
@@ -181,14 +180,13 @@ actor LocalLlamaRunner {
                 }
             }
 
-            if maxStopBytes > 0 {
-                let tailCount = min(outputBytes.count, maxStopBytes + 4)
-                let tailText = String(decoding: outputBytes.suffix(tailCount), as: UTF8.self)
-                if let matchedStop = stopSequences.first(where: { tailText.hasSuffix($0) }) {
-                    let fullText = String(decoding: outputBytes, as: UTF8.self)
-                    let trimmed = String(fullText.dropLast(matchedStop.count))
-                    return LocalLlamaCompletion(text: trimmed, hitTokenLimit: false)
-                }
+            if !stopByteSequences.isEmpty,
+               let matched = stopByteSequences.first(where: {
+                   outputBytes.count >= $0.count && outputBytes.suffix($0.count).elementsEqual($0)
+               }) {
+                let trimmedBytes = outputBytes.dropLast(matched.count)
+                let trimmed = String(decoding: trimmedBytes, as: UTF8.self)
+                return LocalLlamaCompletion(text: trimmed, hitTokenLimit: false)
             }
 
             let stepStatus = withUnsafeMutablePointer(to: &nextToken) { ptr -> Int32 in

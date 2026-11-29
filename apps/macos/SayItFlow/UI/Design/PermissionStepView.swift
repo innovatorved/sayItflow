@@ -21,16 +21,10 @@ struct PermissionStepView: View {
                 }
                 .frame(width: 40, height: 40)
 
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(kind.title)
-                        .font(DesignTokens.fontDisplay(size: 15, weight: .semibold))
-                        .tracking(DesignTokens.trackingTight)
-                        .foregroundStyle(DesignTokens.textPrimary)
-                    Text(kind.detail)
-                        .font(.system(size: 12))
-                        .foregroundStyle(DesignTokens.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+                Text(kind.title)
+                    .font(DesignTokens.fontDisplay(size: 15, weight: .semibold))
+                    .tracking(DesignTokens.trackingTight)
+                    .foregroundStyle(DesignTokens.textPrimary)
 
                 Spacer()
 

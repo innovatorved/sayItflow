@@ -16,7 +16,6 @@ enum HUDState: Equatable {
     case listening
     case transcribing
     case polishing
-    case injecting
     case done
     case error(String)
     case hidden
@@ -195,7 +194,7 @@ struct RecordingHUDView: View {
     private var targetAppIcon: NSImage? { model.targetAppIcon }
 
     private var isProcessing: Bool {
-        state == .transcribing || state == .polishing || state == .injecting
+        state == .transcribing || state == .polishing
     }
 
     var body: some View {
@@ -330,7 +329,7 @@ struct RecordingHUDView: View {
 
     private var markColor: Color {
         switch state {
-        case .polishing, .injecting: DesignTokens.warningFg
+        case .polishing: DesignTokens.warningFg
         case .done: DesignTokens.successFg
         case .error: DesignTokens.dangerFg
         default: DesignTokens.textPrimary
@@ -342,7 +341,6 @@ struct RecordingHUDView: View {
         case .listening: "Listening"
         case .transcribing: "Voz Dictating"
         case .polishing: "Finishing"
-        case .injecting: "Inserting"
         case .done: "Done"
         case .error: "Error"
         case .hidden: ""
@@ -352,14 +350,14 @@ struct RecordingHUDView: View {
     private var subtitle: String {
         switch state {
         case .listening:
-            "Hold \(hotkeyLabel) · Esc to cancel"
+            let action = hotkeyLabel.lowercased().hasPrefix("hold ") ? hotkeyLabel : "Hold \(hotkeyLabel)"
+            return "\(action) · Esc to cancel"
         case .transcribing:
-            "Neural Engine transcribing…"
-        case .polishing: "Preparing text…"
-        case .injecting: "Inserting at cursor…"
-        case .done: "Inserted"
-        case .error(let message): message
-        case .hidden: ""
+            return "Neural Engine transcribing…"
+        case .polishing: return "Preparing text…"
+        case .done: return "Inserted"
+        case .error(let message): return message
+        case .hidden: return ""
         }
     }
 

@@ -21,10 +21,6 @@ enum AudioInputError: Error, LocalizedError {
     }
 }
 
-struct SendablePCMBuffer: @unchecked Sendable {
-    let buffer: AVAudioPCMBuffer
-}
-
 /// Input-only push-to-talk audio capture backed by `AVCaptureSession`.
 ///
 /// Uses `AVCaptureSession` + `AVCaptureAudioDataOutput` instead of `AVAudioEngine`
@@ -38,9 +34,7 @@ final class AudioInput: @unchecked Sendable {
     private enum CapturePhase { case idle, streaming }
 
     private struct State: @unchecked Sendable {
-        var continuation: AsyncStream<SendablePCMBuffer>.Continuation?
         var phase: CapturePhase = .idle
-        var ringBuffers: [SendablePCMBuffer] = []
         var latestPeakLevel: Float = 0
     }
 
@@ -57,10 +51,14 @@ final class AudioInput: @unchecked Sendable {
     }
 
     private let lock = OSAllocatedUnfairLock(initialState: State())
-    private let operationQueue = DispatchQueue(label: "com.innovatorved.sayitflow.audio.ops")
+    private static let operationQueueKey = DispatchSpecificKey<UInt8>()
+    private let operationQueue: DispatchQueue = {
+        let queue = DispatchQueue(label: "com.innovatorved.sayitflow.audio.ops")
+        queue.setSpecific(key: operationQueueKey, value: 1)
+        return queue
+    }()
     private let sampleQueue = DispatchQueue(label: "com.innovatorved.sayitflow.audio.samples", qos: .userInteractive)
     private let sampleDelegate = CaptureSampleDelegate()
-    private let notificationToken = NSObject()
 
     /// All capture-session state is mutated exclusively on `operationQueue`.
     private var captureSession: AVCaptureSession?
@@ -68,11 +66,11 @@ final class AudioInput: @unchecked Sendable {
     private var captureDevice: AVCaptureDevice?
     private var sessionErrorObserver: NSObjectProtocol?
     private var deviceDisconnectObserver: NSObjectProtocol?
-    private var configObserver: NSObjectProtocol?
     private var halListenerBlock: AudioObjectPropertyListenerBlock?
 
-    private var isMutating = false
-    private var isTearingDown = false
+    /// Cached mono Float32 format accessed exclusively on `sampleQueue`.
+    private var cachedMonoFormat: AVAudioFormat?
+
     private var pendingGraceRecovery: DispatchWorkItem?
     private var lastEngineStartTime: CFAbsoluteTime = 0
     private var lastInputDeviceID: AudioDeviceID?
@@ -81,11 +79,13 @@ final class AudioInput: @unchecked Sendable {
     private static let graceRecoveryDelay: TimeInterval = 0.25
     /// HAL can briefly report no capture device right after a hardware/Bluetooth swap.
     private static let deviceSettleAttempts = 15
-    private let ringCapacity = 8
-
-    internal var configurationChangeNotificationObject: AnyObject { notificationToken }
 
     #if DEBUG
+    /// Simulates a hardware/session configuration change without needing a live route swap.
+    internal func simulateConfigurationChangeForTesting() {
+        handleConfigurationChange()
+    }
+
     /// Exercises the dead-session recovery path without needing to revoke TCC.
     internal func rebuildEngineForTesting() {
         operationQueue.sync { teardownSessionOnQueue() }
@@ -100,35 +100,23 @@ final class AudioInput: @unchecked Sendable {
     #endif
 
     var onConfigurationChange: (@Sendable () -> Void)?
-    /// Sample rate may change; downstream recognition must restart.
-    var onInputDeviceChanged: (@Sendable () -> Void)?
     /// Direct zero-copy buffer callback invoked synchronously on the audio sample queue while streaming.
-    /// Guarantees every captured sample up to `stop()` is delivered with zero AsyncStream scheduling lag.
+    /// Guarantees every captured sample up to `stop()` is delivered with zero scheduling lag.
     var onBuffer: (@Sendable (AVAudioPCMBuffer) -> Void)?
 
     var peakLevel: Float { lock.withLock { $0.latestPeakLevel } }
 
     init() {
         sampleDelegate.owner = self
-        installConfigObserver()
         installDefaultInputDeviceListener()
     }
 
     deinit {
         removeDefaultInputDeviceListener()
-        if let configObserver {
-            NotificationCenter.default.removeObserver(configObserver)
-        }
-        operationQueue.sync { hardResetOnQueue() }
-    }
-
-    private func installConfigObserver() {
-        configObserver = NotificationCenter.default.addObserver(
-            forName: .AVAudioEngineConfigurationChange,
-            object: notificationToken,
-            queue: nil
-        ) { [weak self] _ in
-            self?.handleConfigurationChange()
+        if DispatchQueue.getSpecific(key: Self.operationQueueKey) != nil {
+            hardResetOnQueue()
+        } else {
+            operationQueue.sync { hardResetOnQueue() }
         }
     }
 
@@ -168,21 +156,6 @@ final class AudioInput: @unchecked Sendable {
         halListenerBlock = nil
     }
 
-    var bufferStream: AsyncStream<SendablePCMBuffer> {
-        AsyncStream { continuation in
-            let pending = lock.withLock { state -> [SendablePCMBuffer] in
-                state.continuation?.finish()
-                state.continuation = continuation
-                guard state.phase == .streaming else { return [] }
-                let pending = state.ringBuffers
-                state.ringBuffers.removeAll()
-                return pending
-            }
-            continuation.onTermination = { _ in }
-            for wrapped in pending { continuation.yield(wrapped) }
-        }
-    }
-
     func beginStreaming() async throws {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             operationQueue.async {
@@ -201,13 +174,6 @@ final class AudioInput: @unchecked Sendable {
     }
 
     private func beginStreamingOnQueue() throws {
-        guard !isTearingDown else {
-            throw AudioInputError.engineStartFailed("Audio capture is resetting")
-        }
-        guard !isMutating else { throw AudioInputError.busy }
-        isMutating = true
-        defer { isMutating = false }
-
         if lock.withLock({ $0.phase == .streaming }), captureSession?.isRunning == true {
             logPhase("beginStreaming skipped — already streaming")
             return
@@ -225,22 +191,11 @@ final class AudioInput: @unchecked Sendable {
     }
 
     private func activateStreamingPhaseOnQueue() {
-        let pending = lock.withLock { state -> [SendablePCMBuffer] in
+        lock.withLock { state in
             state.phase = .streaming
             state.latestPeakLevel = 0
-            let pending = state.ringBuffers
-            state.ringBuffers.removeAll()
-            return pending
         }
         logPhase("beginStreaming active")
-        let directCallback = onBuffer
-        for wrapped in pending {
-            if let directCallback {
-                directCallback(wrapped.buffer)
-            } else {
-                deliver(wrapped)
-            }
-        }
     }
 
     private func startFreshSessionOnQueue() throws {
@@ -413,7 +368,6 @@ final class AudioInput: @unchecked Sendable {
             SessionTrace.log("audio input device changed — reseating capture", category: "audio")
             if self.reseatCaptureOnQueue() {
                 self.logPhase("capture reseated on new input device")
-                self.onInputDeviceChanged?()
                 return
             }
 
@@ -451,7 +405,6 @@ final class AudioInput: @unchecked Sendable {
         guard lock.withLock({ $0.phase == .streaming }) else { return }
         if reseatCaptureOnQueue() {
             logPhase("session recovered after config change")
-            onInputDeviceChanged?()
             return
         }
         let wasStreaming = lock.withLock { $0.phase == .streaming }
@@ -461,11 +414,9 @@ final class AudioInput: @unchecked Sendable {
     }
 
     private func stopCaptureOnQueue() {
-        guard !isTearingDown else { return }
         cancelPendingGraceRecovery()
         lock.withLock { state in
             state.phase = .idle
-            state.ringBuffers.removeAll()
             state.latestPeakLevel = 0
         }
         logPhase("stopCapture")
@@ -474,25 +425,12 @@ final class AudioInput: @unchecked Sendable {
 
     private func hardResetOnQueue() {
         cancelPendingGraceRecovery()
-        isTearingDown = true
-        defer { isTearingDown = false }
         lock.withLock { state in
             state.phase = .idle
-            state.ringBuffers.removeAll()
             state.latestPeakLevel = 0
         }
         logPhase("hardReset")
-        finishContinuationOnQueue()
         teardownSessionOnQueue()
-    }
-
-    private func finishContinuationOnQueue() {
-        let continuation = lock.withLock { state -> AsyncStream<SendablePCMBuffer>.Continuation? in
-            let current = state.continuation
-            state.continuation = nil
-            return current
-        }
-        continuation?.finish()
     }
 
     private func logPhase(_ message: String) {
@@ -511,6 +449,20 @@ final class AudioInput: @unchecked Sendable {
         emit(buffer: pcmBuffer)
     }
 
+    private func monoFormat(forSampleRate sampleRate: Double) -> AVAudioFormat? {
+        if let cached = cachedMonoFormat, cached.sampleRate == sampleRate {
+            return cached
+        }
+        let format = AVAudioFormat(
+            commonFormat: .pcmFormatFloat32,
+            sampleRate: sampleRate,
+            channels: 1,
+            interleaved: false
+        )
+        cachedMonoFormat = format
+        return format
+    }
+
     private func makePCMBuffer(from sampleBuffer: CMSampleBuffer) -> AVAudioPCMBuffer? {
         guard CMSampleBufferIsValid(sampleBuffer),
               CMSampleBufferDataIsReady(sampleBuffer),
@@ -523,34 +475,83 @@ final class AudioInput: @unchecked Sendable {
         let frameCount = CMSampleBufferGetNumSamples(sampleBuffer)
         guard frameCount > 0, asbd.mSampleRate > 0 else { return nil }
 
-        guard let format = AVAudioFormat(
-            commonFormat: .pcmFormatFloat32,
-            sampleRate: asbd.mSampleRate,
-            channels: 1,
-            interleaved: false
-        ), let pcmBuffer = AVAudioPCMBuffer(
-            pcmFormat: format,
-            frameCapacity: AVAudioFrameCount(frameCount)
-        ) else {
+        guard let format = monoFormat(forSampleRate: asbd.mSampleRate),
+              let pcmBuffer = AVAudioPCMBuffer(
+                  pcmFormat: format,
+                  frameCapacity: AVAudioFrameCount(frameCount)
+              ) else {
             return nil
         }
         pcmBuffer.frameLength = AVAudioFrameCount(frameCount)
         guard let dst = pcmBuffer.floatChannelData?[0] else { return nil }
 
+        return withFirstAudioBuffer(from: sampleBuffer) { firstBuffer in
+            guard let srcData = firstBuffer.mData else { return nil }
+
+            let isFloat32 = (asbd.mFormatFlags & kAudioFormatFlagIsFloat) != 0 && asbd.mBitsPerChannel == 32
+            let isNonInterleaved = (asbd.mFormatFlags & kAudioFormatFlagIsNonInterleaved) != 0
+            let channels = max(1, Int(asbd.mChannelsPerFrame))
+
+            if isFloat32 {
+                if isNonInterleaved || channels == 1 {
+                    let byteCount = min(Int(firstBuffer.mDataByteSize), frameCount * MemoryLayout<Float>.size)
+                    memcpy(dst, srcData, byteCount)
+                    return pcmBuffer
+                } else {
+                    let src = srcData.assumingMemoryBound(to: Float.self)
+                    let availableFrames = min(frameCount, Int(firstBuffer.mDataByteSize) / (MemoryLayout<Float>.size * channels))
+                    for i in 0..<availableFrames {
+                        dst[i] = src[i * channels]
+                    }
+                    pcmBuffer.frameLength = AVAudioFrameCount(availableFrames)
+                    return pcmBuffer
+                }
+            }
+
+            let isInt16 = (asbd.mFormatFlags & kAudioFormatFlagIsSignedInteger) != 0 && asbd.mBitsPerChannel == 16
+            if isInt16 {
+                let stride = isNonInterleaved ? 1 : channels
+                let src = srcData.assumingMemoryBound(to: Int16.self)
+                let availableFrames = min(frameCount, Int(firstBuffer.mDataByteSize) / (MemoryLayout<Int16>.size * stride))
+                let scale: Float = 1.0 / 32768.0
+                for i in 0..<availableFrames {
+                    dst[i] = Float(src[i * stride]) * scale
+                }
+                pcmBuffer.frameLength = AVAudioFrameCount(availableFrames)
+                return pcmBuffer
+            }
+
+            return nil
+        }
+    }
+
+    /// Stack-allocates a single-buffer `AudioBufferList` for the common mono/interleaved case,
+    /// falling back to a dynamic heap allocation only if the sample buffer requires multiple buffers.
+    private func withFirstAudioBuffer<R>(
+        from sampleBuffer: CMSampleBuffer,
+        _ body: (AudioBuffer) -> R?
+    ) -> R? {
         var blockBuffer: CMBlockBuffer?
+        var stackABL = AudioBufferList()
         var neededSize = 0
-        let probeStatus = CMSampleBufferGetAudioBufferListWithRetainedBlockBuffer(
+        let stackStatus = CMSampleBufferGetAudioBufferListWithRetainedBlockBuffer(
             sampleBuffer,
             bufferListSizeNeededOut: &neededSize,
-            bufferListOut: nil,
-            bufferListSize: 0,
+            bufferListOut: &stackABL,
+            bufferListSize: MemoryLayout<AudioBufferList>.size,
             blockBufferAllocator: kCFAllocatorDefault,
             blockBufferMemoryAllocator: kCFAllocatorDefault,
-            flags: 0,
-            blockBufferOut: nil
+            flags: kCMSampleBufferFlag_AudioBufferList_Assure16ByteAlignment,
+            blockBufferOut: &blockBuffer
         )
-        guard probeStatus == noErr, neededSize > 0 else { return nil }
+        if stackStatus == noErr {
+            return withUnsafeMutablePointer(to: &stackABL) { ptr in
+                guard let first = UnsafeMutableAudioBufferListPointer(ptr).first else { return nil }
+                return body(first)
+            }
+        }
 
+        guard neededSize > MemoryLayout<AudioBufferList>.size else { return nil }
         let rawList = UnsafeMutableRawPointer.allocate(
             byteCount: neededSize,
             alignment: MemoryLayout<AudioBufferList>.alignment
@@ -558,6 +559,7 @@ final class AudioInput: @unchecked Sendable {
         defer { rawList.deallocate() }
         let audioBufferListPtr = rawList.bindMemory(to: AudioBufferList.self, capacity: 1)
 
+        blockBuffer = nil
         let status = CMSampleBufferGetAudioBufferListWithRetainedBlockBuffer(
             sampleBuffer,
             bufferListSizeNeededOut: nil,
@@ -568,60 +570,23 @@ final class AudioInput: @unchecked Sendable {
             flags: kCMSampleBufferFlag_AudioBufferList_Assure16ByteAlignment,
             blockBufferOut: &blockBuffer
         )
-        guard status == noErr else { return nil }
-
-        let buffers = UnsafeMutableAudioBufferListPointer(audioBufferListPtr)
-        guard let firstBuffer = buffers.first, let srcData = firstBuffer.mData else { return nil }
-
-        let isFloat32 = (asbd.mFormatFlags & kAudioFormatFlagIsFloat) != 0 && asbd.mBitsPerChannel == 32
-        let isNonInterleaved = (asbd.mFormatFlags & kAudioFormatFlagIsNonInterleaved) != 0
-        let channels = max(1, Int(asbd.mChannelsPerFrame))
-
-        if isFloat32 {
-            if isNonInterleaved || channels == 1 {
-                let byteCount = min(Int(firstBuffer.mDataByteSize), frameCount * MemoryLayout<Float>.size)
-                memcpy(dst, srcData, byteCount)
-                return pcmBuffer
-            } else {
-                let src = srcData.assumingMemoryBound(to: Float.self)
-                let availableFrames = min(frameCount, Int(firstBuffer.mDataByteSize) / (MemoryLayout<Float>.size * channels))
-                for i in 0..<availableFrames {
-                    dst[i] = src[i * channels]
-                }
-                pcmBuffer.frameLength = AVAudioFrameCount(availableFrames)
-                return pcmBuffer
-            }
+        guard status == noErr,
+              let first = UnsafeMutableAudioBufferListPointer(audioBufferListPtr).first else {
+            return nil
         }
-
-        let isInt16 = (asbd.mFormatFlags & kAudioFormatFlagIsSignedInteger) != 0 && asbd.mBitsPerChannel == 16
-        if isInt16 {
-            let stride = isNonInterleaved ? 1 : channels
-            let src = srcData.assumingMemoryBound(to: Int16.self)
-            let availableFrames = min(frameCount, Int(firstBuffer.mDataByteSize) / (MemoryLayout<Int16>.size * stride))
-            let scale: Float = 1.0 / 32768.0
-            for i in 0..<availableFrames {
-                dst[i] = Float(src[i * stride]) * scale
-            }
-            pcmBuffer.frameLength = AVAudioFrameCount(availableFrames)
-            return pcmBuffer
-        }
-
-        return nil
+        return body(first)
     }
 
     private func emit(buffer: AVAudioPCMBuffer) {
         guard buffer.frameLength > 0 else { return }
         let level = computePeakLevel(buffer)
-        let (isStreaming, hasContinuation) = lock.withLock { state -> (Bool, Bool) in
+        let isStreaming = lock.withLock { state -> Bool in
             state.latestPeakLevel = level
-            return (state.phase == .streaming, state.continuation != nil)
+            return state.phase == .streaming
         }
-        if let directCallback = onBuffer, isStreaming {
-            directCallback(buffer)
-            if !hasContinuation { return }
+        if isStreaming {
+            onBuffer?(buffer)
         }
-        guard let copy = copyBuffer(buffer) else { return }
-        deliver(SendablePCMBuffer(buffer: copy))
     }
 
     private func computePeakLevel(_ buffer: AVAudioPCMBuffer) -> Float {
@@ -631,31 +596,17 @@ final class AudioInput: @unchecked Sendable {
         return min(max(rms * 4, 0), 1)
     }
 
-    private func deliver(_ wrapped: SendablePCMBuffer) {
-        let action = lock.withLock { state -> (AsyncStream<SendablePCMBuffer>.Continuation?, Bool) in
-            if let continuation = state.continuation, state.phase == .streaming {
-                return (continuation, true)
-            }
-            if state.ringBuffers.count < ringCapacity {
-                state.ringBuffers.append(wrapped)
-            } else if !state.ringBuffers.isEmpty {
-                state.ringBuffers.removeFirst()
-                state.ringBuffers.append(wrapped)
-            }
-            return (nil, false)
-        }
-        if let continuation = action.0, action.1 { continuation.yield(wrapped) }
-    }
-
     /// Query HAL for default input device.
     internal static func defaultInputDeviceID() -> AudioDeviceID? {
         defaultAudioDeviceID(selector: kAudioHardwarePropertyDefaultInputDevice)
     }
 
-    /// Query HAL for default output device.
+    #if DEBUG
+    /// Query HAL for default output device (test helper).
     internal static func defaultOutputDeviceID() -> AudioDeviceID? {
         defaultAudioDeviceID(selector: kAudioHardwarePropertyDefaultOutputDevice)
     }
+    #endif
 
     private static func defaultAudioDeviceID(selector: AudioObjectPropertySelector) -> AudioDeviceID? {
         var id = AudioDeviceID(kAudioObjectUnknown)
@@ -671,6 +622,7 @@ final class AudioInput: @unchecked Sendable {
         return status == noErr && id != AudioDeviceID(kAudioObjectUnknown) ? id : nil
     }
 
+    #if DEBUG
     internal static func isDeviceRunningSomewhere(_ id: AudioDeviceID) -> Bool {
         var running: UInt32 = 0
         var size = UInt32(MemoryLayout<UInt32>.size)
@@ -682,16 +634,7 @@ final class AudioInput: @unchecked Sendable {
         let status = AudioObjectGetPropertyData(id, &address, 0, nil, &size, &running)
         return status == noErr && running != 0
     }
-
-    private func copyBuffer(_ buffer: AVAudioPCMBuffer) -> AVAudioPCMBuffer? {
-        guard let copy = AVAudioPCMBuffer(pcmFormat: buffer.format, frameCapacity: buffer.frameCapacity) else {
-            return nil
-        }
-        copy.frameLength = buffer.frameLength
-        guard let src = buffer.floatChannelData?[0], let dst = copy.floatChannelData?[0] else { return nil }
-        memcpy(dst, src, Int(buffer.frameLength) * MemoryLayout<Float>.size)
-        return copy
-    }
+    #endif
 }
 
 /// Route-change handling for audio configuration changes.

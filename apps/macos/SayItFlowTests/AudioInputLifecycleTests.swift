@@ -57,9 +57,9 @@ final class AudioInputLifecycleTests: XCTestCase {
         input.stop()
     }
 
-    func testTeardownWithActiveContinuationDoesNotDeadlock() async {
+    func testTeardownWithActiveBufferCallbackDoesNotDeadlock() async {
         let input = AudioInput()
-        _ = input.bufferStream
+        input.onBuffer = { _ in }
         let beginTask = Task { try? await input.beginStreaming() }
         try? await Task.sleep(for: .milliseconds(50))
 
@@ -82,7 +82,7 @@ final class AudioInputLifecycleTests: XCTestCase {
         XCTAssertTrue(stopCompleted, "stop() should complete without deadlocking")
     }
 
-    func testConfigurationChangeWithinGracePeriodDoesNotNotifyCoordinator() async {
+    func testConfigurationChangeWithinGracePeriodDoesNotNotifyCoordinator() async throws {
         let input = AudioInput()
         final class Counter: @unchecked Sendable {
             private let lock = OSAllocatedUnfairLock(initialState: 0)
@@ -96,13 +96,10 @@ final class AudioInputLifecycleTests: XCTestCase {
             try await input.beginStreaming()
         } catch {
             input.stop()
-            return
+            throw XCTSkip("No usable input device in this environment")
         }
 
-        NotificationCenter.default.post(
-            name: .AVAudioEngineConfigurationChange,
-            object: input.configurationChangeNotificationObject
-        )
+        input.simulateConfigurationChangeForTesting()
         try? await Task.sleep(for: .milliseconds(350))
         XCTAssertEqual(counter.value, 0)
         input.stop()
@@ -194,19 +191,13 @@ final class AudioInputLifecycleTests: XCTestCase {
             func set() { lock.withLock { $0 = true } }
         }
         let stopped = Flag()
-        let streamEnded = Flag()
+        let receivedBuffers = Flag()
         input.onConfigurationChange = { stopped.set() }
-
-        let stream = input.bufferStream
-        let consumer = Task {
-            for await _ in stream {}
-            streamEnded.set()
-        }
+        input.onBuffer = { _ in receivedBuffers.set() }
 
         do {
             try await input.beginStreaming()
         } catch {
-            consumer.cancel()
             input.stop()
             throw XCTSkip("No usable input device in this environment")
         }
@@ -215,26 +206,21 @@ final class AudioInputLifecycleTests: XCTestCase {
         try? await Task.sleep(for: .milliseconds(1700))
         XCTAssertTrue(input.isCapturingForTesting, "Should still be capturing before the config change")
 
-        NotificationCenter.default.post(
-            name: .AVAudioEngineConfigurationChange,
-            object: input.configurationChangeNotificationObject
-        )
+        input.simulateConfigurationChangeForTesting()
         try? await Task.sleep(for: .milliseconds(300))
 
         XCTAssertFalse(stopped.value, "Unchanged input device must not stop the session")
-        XCTAssertFalse(streamEnded.value, "Buffer stream must survive a configuration change")
+        XCTAssertTrue(receivedBuffers.value, "Audio buffers should have been delivered via onBuffer")
         XCTAssertTrue(input.isCapturingForTesting, "Capture must continue after a configuration change")
 
-        consumer.cancel()
         input.stop()
     }
 
     /// A stale engine (one built before Microphone was granted) is only recoverable by
-    /// replacing it. Verify the swap re-registers the config observer and reinstalls the
-    /// tap, so streaming still works afterwards.
+    /// replacing it. Verify the swap rebuilds capture cleanly so streaming still works afterwards.
     func testStreamingRecoversAfterEngineRebuild() async throws {
         let input = AudioInput()
-        _ = input.bufferStream
+        input.onBuffer = { _ in }
         do {
             try await input.beginStreaming()
         } catch {
@@ -254,24 +240,29 @@ final class AudioInputLifecycleTests: XCTestCase {
         }
         try? await Task.sleep(for: .milliseconds(100))
 
-        NotificationCenter.default.post(
-            name: .AVAudioEngineConfigurationChange,
-            object: input.configurationChangeNotificationObject
-        )
+        input.simulateConfigurationChangeForTesting()
         try? await Task.sleep(for: .milliseconds(100))
         input.stop()
     }
 
-    func testBufferStreamAttachedBeforeBeginStreamingReceivesAudio() async {
+    func testOnBufferAttachedBeforeBeginStreamingReceivesAudio() async throws {
         let input = AudioInput()
-        _ = input.bufferStream
+        final class Counter: @unchecked Sendable {
+            private let lock = OSAllocatedUnfairLock(initialState: 0)
+            var value: Int { lock.withLock { $0 } }
+            func increment() { lock.withLock { $0 += 1 } }
+        }
+        let bufferCount = Counter()
+        input.onBuffer = { _ in bufferCount.increment() }
         do {
             try await input.beginStreaming()
         } catch {
             input.stop()
-            return
+            throw XCTSkip("No usable input device in this environment")
         }
-        try? await Task.sleep(for: .milliseconds(100))
+        try? await Task.sleep(for: .milliseconds(150))
+        XCTAssertTrue(input.isCapturingForTesting, "AudioInput should remain capturing with onBuffer attached")
+        XCTAssertGreaterThan(bufferCount.value, 0, "Expected buffers to arrive via onBuffer")
         input.stop()
     }
 

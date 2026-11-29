@@ -68,11 +68,16 @@ final class DictationCoordinator {
     private func startSession() {
         // Check if Voz model is downloaded
         if !VozEngine.shared.isDownloaded {
+            sessionGeneration &+= 1
+            let generation = sessionGeneration
+            let message = "Voz model not downloaded"
+            appState?.phase = .error(message)
             RecordingHUDController.shared.show(
-                state: .error("Voz model not downloaded"),
+                state: .error(message),
                 displayMode: .full
             )
             appState?.openDashboard()
+            scheduleErrorDismiss(generation: generation)
             return
         }
 
@@ -108,7 +113,6 @@ final class DictationCoordinator {
 
         appState?.phase = .recording
         appState?.partialTranscript = ""
-        appState?.hudMessage = "Listening…"
 
         RecordingHUDController.shared.show(
             state: .listening,
@@ -122,7 +126,7 @@ final class DictationCoordinator {
         Task {
             try? await VozEngine.shared.warmUp()
         }
-        if S1MiniEngine.shared.isEnabled && EngineSettings.shared.selectedLanguage == "en" {
+        if S1MiniEngine.shared.isEnabled && AppSettings.shared.selectedLanguage == "en" {
             Task {
                 _ = await S1MiniEngine.shared.ensureServerRunning()
             }
@@ -150,7 +154,6 @@ final class DictationCoordinator {
         AppLogger.dictation.notice("finishSession: Transcribing \(samplesToTranscribe.count) samples (\(String(format: "%.2f", audioDurationSeconds))s) at \(sampleRate) Hz")
 
         appState?.phase = .transcribing
-        appState?.hudMessage = "Transcribing with Voz…"
         RecordingHUDController.shared.show(
             state: .transcribing,
             displayMode: .minimal
@@ -177,7 +180,7 @@ final class DictationCoordinator {
                 AppLogger.dictation.notice("Voz raw output: '\(transcript)'")
 
                 if !transcript.isEmpty {
-                    let currentLang = EngineSettings.shared.selectedLanguage
+                    let currentLang = AppSettings.shared.selectedLanguage
                     let isEnglish = (currentLang == "en")
                     let targetBundle = capturedBundleID
                         ?? (pinnedApp != nil ? NSRunningApplication(processIdentifier: pinnedApp!)?.bundleIdentifier : nil)
@@ -187,32 +190,29 @@ final class DictationCoordinator {
                         ?? NSWorkspace.shared.frontmostApplication?.localizedName
 
                     // Apply on-device speech text normalization if enabled and language is English
+                    let usedGGUFNormalizer = S1MiniEngine.shared.isEnabled && isEnglish && S1MiniEngine.shared.isDownloaded
                     if S1MiniEngine.shared.isEnabled && isEnglish {
-                        let normalizerName = S1MiniEngine.shared.selectedModel.shortName
-                        self.appState?.phase = .polishing
-                        self.appState?.hudMessage = "Polishing with \(normalizerName)…"
-                        RecordingHUDController.shared.show(
-                            state: .polishing,
-                            displayMode: .minimal
-                        )
+                        if usedGGUFNormalizer {
+                            self.appState?.phase = .polishing
+                            RecordingHUDController.shared.show(
+                                state: .polishing,
+                                displayMode: .minimal
+                            )
+                        }
                         let contextOverride = AppContext.s1Context(forBundleID: targetBundle)
                         transcript = await S1MiniEngine.shared.normalize(
                             transcript,
                             language: currentLang,
                             contextOverride: contextOverride
                         )
-                        AppLogger.dictation.notice("\(normalizerName) normalized output: '\(transcript)'")
+                        let label = usedGGUFNormalizer ? S1MiniEngine.shared.selectedModel.shortName : "Rule"
+                        AppLogger.dictation.notice("\(label) normalized output: '\(transcript)'")
                     }
 
                     guard generation == self.sessionGeneration else { return }
 
-                    // If S1-mini returned empty (e.g. input was only fillers like 'um', 'uh')
+                    // If normalizer returned empty (e.g. input was only fillers like 'um', 'uh')
                     guard !transcript.isEmpty else {
-                        self.isProcessingRelease = false
-                        self.appState?.phase = .idle
-                        self.appState?.hudMessage = "Done"
-                        try? await Task.sleep(nanoseconds: 250_000_000)
-                        guard generation == self.sessionGeneration else { return }
                         self.finishIdle()
                         return
                     }
@@ -246,7 +246,7 @@ final class DictationCoordinator {
                         }
                     }
 
-                    let engineName = S1MiniEngine.shared.isEnabled && isEnglish
+                    let engineName = usedGGUFNormalizer
                         ? S1MiniEngine.shared.selectedModel.engineAnalyticsTag
                         : "voz"
 
@@ -271,7 +271,6 @@ final class DictationCoordinator {
                             self.doneSound?.play()
                         }
                         self.appState?.phase = .idle
-                        self.appState?.hudMessage = "Done"
                         RecordingHUDController.shared.show(
                             state: .done,
                             displayMode: .minimal
@@ -280,7 +279,6 @@ final class DictationCoordinator {
                         hudDwellNanoseconds = 2_200_000_000
                         let message = injectionErrorMessage ?? "Copied to clipboard — press ⌘V"
                         self.appState?.phase = .error(message)
-                        self.appState?.hudMessage = message
                         RecordingHUDController.shared.show(
                             state: .error(message),
                             displayMode: .full
@@ -292,6 +290,7 @@ final class DictationCoordinator {
                     self.appState?.phase = .idle
                 }
             } catch {
+                guard generation == self.sessionGeneration else { return }
                 AppLogger.dictation.error("Voz transcription error: \(error.localizedDescription)")
                 hudDwellNanoseconds = 2_200_000_000
                 self.isProcessingRelease = false
@@ -331,6 +330,14 @@ final class DictationCoordinator {
         RecordingHUDController.shared.hide()
     }
 
+    private func scheduleErrorDismiss(generation: UInt64) {
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 2_200_000_000)
+            guard let self, self.sessionGeneration == generation else { return }
+            self.finishIdle()
+        }
+    }
+
     private func startLevelMonitor(generation: UInt64) {
         levelTask?.cancel()
         levelTask = Task { [weak self, audioInput] in
@@ -348,11 +355,17 @@ final class DictationCoordinator {
                         state: .error(error.localizedDescription),
                         displayMode: .full
                     )
+                    self.scheduleErrorDismiss(generation: generation)
                 }
                 return
             }
             if Task.isCancelled {
-                audioInput.stop()
+                let shouldStop = await MainActor.run { [weak self] in
+                    self?.sessionGeneration == generation
+                }
+                if shouldStop {
+                    audioInput.stop()
+                }
                 return
             }
             while !Task.isCancelled {

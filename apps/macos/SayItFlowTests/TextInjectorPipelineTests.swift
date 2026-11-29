@@ -29,12 +29,20 @@ final class TextInjectorPipelineTests: XCTestCase {
         XCTAssertLessThan(elapsedMs, 50.0, "AXFocusResolver took too long: \(elapsedMs) ms")
     }
 
-    func testKeystrokeEmitterCommandVDwellTime() {
+    private func requireLiveInputTests() throws {
+        guard ProcessInfo.processInfo.environment["RUN_LIVE_INPUT_TESTS"] == "1" else {
+            throw XCTSkip("Set RUN_LIVE_INPUT_TESTS=1 to run tests that emit live synthetic keystrokes")
+        }
+    }
+
+    func testKeystrokeEmitterCommandVDwellTime() throws {
+        try requireLiveInputTests()
         let success = KeystrokeEmitter.postCommandV()
         XCTAssertTrue(success)
     }
 
-    func testKeystrokeEmitterTypeText() {
+    func testKeystrokeEmitterTypeText() throws {
+        try requireLiveInputTests()
         let success = KeystrokeEmitter.typeText("Hello")
         XCTAssertTrue(success)
     }
@@ -63,17 +71,35 @@ final class TextInjectorPipelineTests: XCTestCase {
         XCTAssertFalse(normalized.contains("I I"))
     }
 
-    func testPasteboardRescueWithTargetPID() {
+    func testPasteboardRescueWithTargetPID() throws {
+        try requireLiveInputTests()
         let testPasteboard = NSPasteboard(name: NSPasteboard.Name("com.innovatorved.sayitflow.pipeline.test"))
         testPasteboard.clearContents()
 
         let success = PasteboardRescue.paste(
             "pipeline test text",
-            targetPID: ProcessInfo.processInfo.processIdentifier,
             pasteboard: testPasteboard
         )
         XCTAssertTrue(success)
         XCTAssertEqual(testPasteboard.string(forType: .string), "pipeline test text")
         testPasteboard.releaseGlobally()
+    }
+
+    func testInjectionFallbackCopiesConcealedTextAndIgnoresEmpty() {
+        let pb = NSPasteboard.general
+        let saved = PasteboardRescue.snapshot(pb)
+        defer { PasteboardRescue.restore(saved, to: pb) }
+
+        pb.clearContents()
+        pb.setString("before", forType: .string)
+
+        // Empty text should be a no-op
+        InjectionFallback.copyToClipboardWithFeedback("", playSound: false)
+        XCTAssertEqual(pb.string(forType: .string), "before")
+
+        // Non-empty text should copy string and mark as concealed
+        InjectionFallback.copyToClipboardWithFeedback("fallback dictated text", playSound: false)
+        XCTAssertEqual(pb.string(forType: .string), "fallback dictated text")
+        XCTAssertNotNil(pb.data(forType: NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType")))
     }
 }

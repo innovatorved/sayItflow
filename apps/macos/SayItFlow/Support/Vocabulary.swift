@@ -1,21 +1,10 @@
 import Foundation
 
-/// Custom vocabulary terms fed to speech recognition and polish hints.
+/// Custom vocabulary terms applied to dictation output casing/replacements.
 struct Vocabulary: Codable, Equatable, Sendable {
     var terms: [String]
 
     static let empty = Vocabulary(terms: [])
-
-    var speechContextHint: String {
-        guard !terms.isEmpty else { return "" }
-        return "Preferred terms: \(terms.joined(separator: ", "))"
-    }
-
-    func applyCaseCorrections(to text: String) -> String {
-        guard !terms.isEmpty, !text.isEmpty else { return text }
-        let compiled = Self.compileRules(for: terms)
-        return Self.apply(compiled, to: text)
-    }
 
     struct CompiledRule: @unchecked Sendable {
         let regex: NSRegularExpression
@@ -27,7 +16,7 @@ struct Vocabulary: Codable, Equatable, Sendable {
             let trimmed = term.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty else { return nil }
             let escaped = NSRegularExpression.escapedPattern(for: trimmed)
-            guard let regex = try? NSRegularExpression(pattern: "\\b\(escaped)\\b", options: [.caseInsensitive]) else {
+            guard let regex = try? NSRegularExpression(pattern: "(?<!\\w)\(escaped)(?!\\w)", options: [.caseInsensitive]) else {
                 return nil
             }
             return CompiledRule(
